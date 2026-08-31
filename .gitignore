@@ -1,0 +1,70 @@
+######################################################################
+# 综合治税项目 根目录 .gitignore
+# 仓库根：/Users/chen_mac/WorkBuddy/2026-08-27-10-52-31
+# 说明：RuoYi-4.8.3 目录内已有若依自带的 .gitignore（管 target/、IDE 文件），
+#       本文件补充它没覆盖到的部分。
+######################################################################
+
+######################################################################
+# 一、敏感配置（★ 最重要：数据库密码不得入库）
+
+# 若依数据源配置（含 root 密码），不入库；改以 .example 模板入库
+RuoYi-4.8.3/ruoyi-admin/src/main/resources/application-druid.yml
+
+# 前端环境变量
+citms-ui/.env
+citms-ui/.env.local
+citms-ui/.env.*.local
+
+# 证书、密钥
+*.p12
+*.jks
+*.key
+*.pem
+
+######################################################################
+# 二、前端（citms-ui）
+
+citms-ui/node_modules/
+citms-ui/dist/
+citms-ui/.vite/
+citms-ui/.npm-cache/
+.pnpm-store/
+npm-debug.log*
+yarn-error.log*
+
+######################################################################
+# 三、运行时产物（这些目录在 ~/ruoyi 下，本不该出现在仓库里，这里做兜底拦截）
+
+logs/
+*.log
+uploadPath/
+temp/
+tmp/
+
+######################################################################
+# 四、macOS
+
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+
+######################################################################
+# 五、工具与会话数据
+
+.workbuddy/
+.vscode/
+!.vscode/extensions.json
+!.vscode/settings.example.json
+
+######################################################################
+# 六、备份与临时文件
+
+*.sql.bak
+*.bak
+*.orig
+*.rej
+*~
