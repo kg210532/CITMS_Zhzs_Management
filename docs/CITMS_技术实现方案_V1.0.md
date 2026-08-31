@@ -1259,12 +1259,12 @@ AI 编码最大的风险是**错误悄悄累积**：AI 改错了框架文件、�
 理由：单人 + AI 开发，GitFlow 那套 develop/release/hotfix 分支只会增加操作负担，而对防错毫无帮助。
 
 ```
-main ──●─────●─────●─────●─────●──────▶
-       │     │     │     │     │
-      v0.0  v0.1  v0.2  v0.3  v0.4
-     基线   P1    P2    P3    P4
-     提交   数据库 前端   系统   审核
-                  脚手架 基础   引擎
+master ─●─────●─────●─────●─────●──────▶   （线上默认分支为 master）
+        │     │     │     │     │
+       v0.0  v0.1  v0.2  v0.3  v0.4
+      基线   P1    P2    P3    P4
+      提交   数据库 前端   系统   审核
+                   脚手架 基础   引擎
 ```
 
 **标签命名**：`v0.0-baseline`、`v0.1-P1-db`、`v0.2-P2-frontend`、`v0.3-P3-system`……与第 6 章的阶段一一对应。
@@ -1306,34 +1306,34 @@ git reset --hard v0.1-P1-db    # 强行回到某个阶段标签的状态
 git revert <commit-id>         # 撤销某次已提交的改动（保留历史）
 
 # ── 与 GitHub 同步 ─────────────────────────
-git push origin main           # 推送到 GitHub
+git push origin master         # 推送到 GitHub
 git push origin --tags         # 推送标签
-git pull origin main           # 拉取远程更新
+git pull origin master         # 拉取远程更新
 ```
 
 > ⚠️ `git reset --hard` 会**丢弃所有未提交的改动**，执行前先确认没有需要保留的内容。这正是"每个阶段先提交"的意义——它给你一条后悔的路。
 
-### 8.6 与 GitHub 对接
+### 8.6 与 GitHub 对接（✅ 已完成）
 
-| 步骤 | 说明 |
+| 步骤 | 状态 |
 |---|---|
-| 1. 本机安装 git | macOS 自带 git 依赖 Xcode 命令行工具，本机该工具已损坏（缺 `xcrun`），**改用 Homebrew 安装独立 git** |
-| 2. 在 GitHub 建仓库 | **务必选 Private**；建议仓库名 `CITMS-Zhzs`；**不要勾选** Initialize with README（本地已有内容） |
-| 3. 本地初始化并首次推送 | 见下方命令 |
-| 4. 认证方式 | 推荐用 GitHub CLI（`gh auth login`，浏览器授权一次即可），避免每次输密码；或用 Personal Access Token |
+| 1. 本机安装 git | ✅ 已完成（用户安装 Xcode 命令行工具后，系统 git 2.37.1 恢复可用；曾尝试的 brew 安装因无 macOS 12 bottle + 编译器同为损坏 shim 而失败，未采用） |
+| 2. GitHub 仓库 | ✅ 已完成：`github.com/kg210532/CITMS_Zhzs_Management`，**已设为私有**，默认分支 `master` |
+| 3. 本地初始化并首次推送 | ✅ 已完成（2026-08-31）：基线提交 `bdf14d6`，标签 `v0.0-baseline`，远程 master 已被强制覆盖（旧的自研版项目废弃） |
+| 4. 认证方式 | ✅ **SSH 密钥**（`~/.ssh/id_ed25519`，已注册到 GitHub 账号 kg210532；推送走 SSH，无需输密码）。注意：本机 Clash 代理对 github.com 的 HTTPS POST 超时，**推送必须走 SSH**，勿改回 HTTPS 远程地址 |
 
-**首次推送的标准流程**：
+**仓库实际信息（2026-08-31 建成）**：
 
 ```bash
-cd /Users/chen_mac/WorkBuddy/2026-08-27-10-52-31
+# 远程地址（SSH 方式，勿改 HTTPS）
+git@github.com:kg210532/CITMS_Zhzs_Management.git
 
-git init
-git add -A
-git commit -m "[baseline] 若依 4.8.3 原生基线 + 部署脚本"
-git branch -M main
-git remote add origin https://github.com/<你的账号>/<仓库名>.git
-git push -u origin main
-git tag v0.0-baseline
+# 远程引用
+refs/heads/master      → bdf14d6  （与本地一致）
+refs/tags/v0.0-baseline → bdf14d6
+
+# 日常推送
+git push origin master
 git push origin --tags
 ```
 
@@ -1347,17 +1347,19 @@ git push origin --tags
 | 2 | **AI 生成后先 `git diff` 再测试** | 一眼看出 AI 是否偷偷改了若依框架文件（红线 R-1） |
 | 3 | **编译通过、点得通才打 tag** | tag 代表"已知可用"，不能是"看起来完成了" |
 
-### 8.8 本机现状与待办
+### 8.8 版本管理现状（✅ 全部完成，2026-08-31）
 
 | 项目 | 状态 |
 |---|---|
-| Git | ❌ 未安装（macOS 自带 git 因 Xcode CLT 损坏不可用）→ 用 `brew install git` 安装 |
-| GitHub CLI | ❌ 未安装 → `brew install gh` |
-| 仓库根 `.gitignore` | ✅ 已创建 |
+| Git | ✅ 系统自带 git 2.37.1 可用（Xcode 命令行工具已修复） |
+| 仓库根 `.gitignore` | ✅ 已创建并验证（密码配置/构建产物/会话数据均不入库） |
 | 脱敏配置模板 | ✅ 已创建（`application-druid.yml.example`） |
-| 若依自带 `.gitignore` | ✅ 已存在（管 target/ 与 IDE 文件） |
-| 本地仓库初始化 | ⏳ 待执行 |
-| GitHub 私有仓库 | ⏳ 待创建（需本人操作） |
+| 若依自带 `.gitignore` | ✅ 存在（管 target/ 与 IDE 文件） |
+| 本地仓库 | ✅ 已初始化，分支 `master`，基线提交 `bdf14d6` |
+| GitHub 私有仓库 | ✅ 已转为私有（匿名 API 已返回 404） |
+| SSH 推送认证 | ✅ `~/.ssh/id_ed25519` 已注册到 kg210532，免密推送可用 |
+| 基线标签 | ✅ `v0.0-baseline` 已推送至远程 |
+| 旧项目清理 | ✅ 远程 master 已强制覆盖（旧的自研版提交残留在底层，不影响使用） |
 
 ---
 
