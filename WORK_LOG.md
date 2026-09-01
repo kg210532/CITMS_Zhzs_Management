@@ -16,6 +16,7 @@
 | P3 | 2026-09-01 | 招商模块端到端切片（CRUD+数据权限+导入导出） | ✅ 已完成 |
 | P3-建设 | 2026-09-01 | 建设模块端到端切片（CRUD+数据权限+导入导出） | ✅ 已完成 |
 | P3-土地 | 2026-09-01 | 土地出让模块端到端切片（CRUD+数据权限+导入导出） | ✅ 已完成 |
+| P3-税务 | 2026-09-01 | 税务数据模块端到端切片（CRUD+数据权限+三元组去重导入） | ✅ 已完成 |
 
 ---
 
@@ -238,3 +239,39 @@
 - **RBAC 修正**：读/写权限拆分，只读角色可查看本部门/全部数据但无法写入。
 - **约束守住**：仅新增 `com.ruoyi.citms` 包与 `citms_` 表列；未改若依原生表/框架。
 - **下一步**：复制实现 税务/审核/公告 模块（税务表 `citms_tax_data` 有 `uk_tax_triple` 唯一约束，导入按三元组去重）。
+
+---
+
+## P3-税务 阶段 · 税务数据模块端到端切片
+
+> 状态：✅ 已完成（2026-09-01）。本阶段在 建设/土地 切片验证通过的同一模板上，复刻 **税务数据模块**，并落地其专属业务规则——导入按 `(纳税人识别号 + 税款所属期 + 税种)` 三元组去重（`uk_tax_triple`，D-05）。
+
+### 完成事项
+
+- **后端 6 件套**（包 `com.ruoyi.citms`，沿用既有模板，未改若依原生表/框架）：
+  - `domain/TaxData.java`：业务实体，金额单位恒为「万元」；`dept_id`/`user_id` 数据权限列；`@Excel` 标注导入导出列（纳税人名称/识别号/所属期/税种/金额/年度/月份/审核状态等）。
+  - `mapper/TaxDataMapper.java` + `resources/mapper/citms/TaxDataMapper.xml`（**已放正确路径 `src/main/resources/mapper/citms/`**）：列表（带 `from ... i` 别名 + `${params.dataScope}`）、详情、插入（仅业务字段）、更新（保留归属字段）、逻辑删除、`selectTaxDataByTriple(taxIdNumber, taxPeriod, taxType)`（三元组查重）。
+  - `service/ITaxDataService.java` + `impl/TaxDataServiceImpl.java`：`@DataScope(deptAlias="i",userAlias="i")`；插入自动填充 上报人/部门/用户/`tax_id`(UUID)/`audit_status`(默认 DRAFT)/时间；更新采用存量合并（忽略 null 属性，不置空其他列）；**导入按三元组去重**——`selectTaxDataByTriple` 命中则跳过（默认 `updateSupport=false`）或更新（开启时）。
+  - `controller/TaxDataController.java`：`/citms/tax/{list,/{id},add,edit,remove,export,importData,importTemplate}`，写操作 `@RequiresPermissions("citms:tax:report")`，读操作 `@RequiresPermissions("citms:tax:list")`。
+- **数据权限落地**：`sql/p3_07_tax_datascope_cols.sql` 为 `citms_tax_data` 增加 `dept_id`/`user_id` 列并回填 29 行演示数据；`sql/p3_08_tax_permissions.sql` 将菜单 2006 权限置为 `citms:tax:list`（授予全部 citms 角色 + admin），新增按钮 2104 权限 `citms:tax:report`（仅授予 reporter/leader/admin_citms/admin）。`p1_01_schema.sql` 同步补充两列（以 `UNIQUE KEY uk_tax_triple` 为锚点插入，避开行尾空白差异）。
+- **前端 3 件套**：`api/tax.js`、`views/tax/report.vue`（按纳税人名称/识别号/所属期/税种/审核状态搜索，表格渲染 `citms_tax_type`/`citms_audit_status` 字典，分页 + 增改对话框 + 导入导出）、`router/index.js` 注册 `TaxReport` 视图、`config/menu.js` 将菜单 2006 指向 `perms: citms:tax:list` + `view: TaxReport`（修正此前误写的 `citms:tax:report`）。
+- **端到端验证（E2E）**：临时 `-Dshiro.user.captchaEnabled=false` 启动后端，`e2e_tax_test.py` 驱动 6 角色全流程，并额外验证税务专属的三元组去重导入；通过后恢复验证码开启、确认未授权访问回到登录拦截。
+- **提交留痕**：本地提交 `a4da116` + 标签 `v0.3-P3-tax`（按约定暂不推送）。
+
+### 遇到的问题与解决方案
+
+| 问题 | 原因 | 解决方案 |
+|------|------|----------|
+| 后台启动报 `UnsupportedClassVersionError: class file version 61.0 ... only recognizes up to 52.0` | 本机 `java` 默认指向 **JDK 8**（`/usr/local/opt/jdk8`），而 jar 由 JDK 17 编译 | 启动后端一律用显式路径 `/usr/local/opt/jdk17/Contents/Home/bin/java`；约定：本机 RuoYi 4.8.3 必须用 JDK 17 跑 jar。 |
+| E2E 误判"无重定向" | `urllib` 默认自动跟随 302，未授权请求被带到 `/login` 后返回 200 登录页 | 改判依据：普通请求返回登录页 HTML、`X-Requested-With` 请求返回 `{"code":"1","msg":"未登录或登录超时..."}`；均以"被拦截"判定通过。 |
+| 登录提交错验证码仍要走验证码校验 | 恢复 `captchaEnabled=true` 默认后，登录必须带有效 `validateCode` | E2E 用 `captcha=false` 仅作临时绕过；最终态以错误验证码登录返回 `{"code":500,"msg":"验证码错误"}` 确认验证码已恢复。 |
+| Mapper XML 路径风险 | 土地阶段已踩坑（XML 放 `src/main/java` 下导致 `Invalid bound statement`）；本次在 `resources/mapper/citms/` 一次性放对 | 已固化为项目约定：Mapper XML 一律放 `src/main/resources/mapper/`。 |
+
+### 结论 / 产出
+
+- **税务数据模块跑通**：增删改查 + 分页 + 数据权限 + Excel 导入导出 全链路可用；新增自动生成 UUID `tax_id` 与 `DRAFT` 初始审核状态。
+- **数据权限合规（E2E 实测）**：reporter1/leader1/viewer1 初始可见 0 行（其部门 2031/203/201 无税务回填数据），auditor/analyst/admin_citms 可见 29 行（全部）；reporter1 新增后增量 reporter+1/leader+1/viewer+0/全部+1，删除后回到基线；viewer1 越权新增被正确拒绝。
+- **税务专属规则生效（uk_tax_triple）**：导入新三元组 → 插入成功（计数 +1）；导入重复三元组（含与既有 29 行中任一条同号同期同税种）→ 提示「已存在」并跳过（计数不变）；证明去重逻辑对"本批新增"与"历史存量"均生效。
+- **RBAC 修正**：读/写权限拆分（列表 `citms:tax:list` 全角色可见，写入 `citms:tax:report` 仅上报/主管/管理员）。
+- **约束守住**：仅新增 `com.ruoyi.citms` 包与 `citms_` 表列；未改若依原生表/框架。
+- **下一步**：复制实现 审核/公告 模块（审核为工作流、公告为富文本 + Jsoup 清洗，与纯 CRUD 切片不同，需单独设计）。
