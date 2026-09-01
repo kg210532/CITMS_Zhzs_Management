@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.citms.mapper.ConstructionProjectMapper">
+
+    <resultMap type="com.ruoyi.citms.domain.ConstructionProject" id="ConstructionProjectResult">
+        <id     column="id"                  property="id"/>
+        <result column="project_id"           property="projectId"/>
+        <result column="project_name"         property="projectName"/>
+        <result column="project_code"         property="projectCode"/>
+        <result column="investment_project_id" property="investmentProjectId"/>
+        <result column="received_amount"      property="receivedAmount"/>
+        <result column="construction_unit"    property="constructionUnit"/>
+        <result column="project_address"       property="projectAddress"/>
+        <result column="total_investment"      property="totalInvestment"/>
+        <result column="paid_amount"          property="paidAmount"/>
+        <result column="general_contractor"   property="generalContractor"/>
+        <result column="general_contractor_contract"  property="generalContractorContract"/>
+        <result column="general_contractor_received" property="generalContractorReceived"/>
+        <result column="general_contractor_paid"     property="generalContractorPaid"/>
+        <result column="input_unit"           property="inputUnit"/>
+        <result column="is_completed"         property="isCompleted"/>
+        <result column="project_status"       property="projectStatus"/>
+        <result column="prev_status"          property="prevStatus"/>
+        <result column="reporter_id"          property="reporterId"/>
+        <result column="dept_id"              property="deptId"/>
+        <result column="user_id"              property="userId"/>
+        <result column="report_time"          property="reportTime"/>
+        <result column="audit_status"         property="auditStatus"/>
+        <result column="is_archived"          property="isArchived"/>
+        <result column="is_deleted"           property="isDeleted"/>
+        <result column="create_by"            property="createBy"/>
+        <result column="create_time"          property="createTime"/>
+        <result column="update_by"            property="updateBy"/>
+        <result column="update_time"          property="updateTime"/>
+    </resultMap>
+
+    <sql id="selectConstructionProjectVo">
+        select id, project_id, project_name, project_code, investment_project_id,
+               received_amount, construction_unit, project_address, total_investment, paid_amount,
+               general_contractor, general_contractor_contract, general_contractor_received, general_contractor_paid,
+               input_unit, is_completed, project_status, prev_status, reporter_id,
+               dept_id, user_id, report_time, audit_status, is_archived, is_deleted,
+               create_by, create_time, update_by, update_time
+        from citms_construction_project i
+    </sql>
+
+    <select id="selectConstructionProjectById" parameterType="Long" resultMap="ConstructionProjectResult">
+        <include refid="selectConstructionProjectVo"/>
+        where i.id = #{id} and i.is_deleted = 0
+    </select>
+
+    <select id="selectConstructionProjectByCode" parameterType="String" resultMap="ConstructionProjectResult">
+        <include refid="selectConstructionProjectVo"/>
+        where i.project_code = #{projectCode} and i.is_deleted = 0
+    </select>
+
+    <select id="selectConstructionProjectList" parameterType="com.ruoyi.citms.domain.ConstructionProject" resultMap="ConstructionProjectResult">
+        <include refid="selectConstructionProjectVo"/>
+        <where>
+            i.is_deleted = 0
+            <if test="projectName != null and projectName != ''">
+                AND i.project_name like concat('%', #{projectName}, '%')
+            </if>
+            <if test="projectCode != null and projectCode != ''">
+                AND i.project_code like concat('%', #{projectCode}, '%')
+            </if>
+            <if test="constructionUnit != null and constructionUnit != ''">
+                AND i.construction_unit like concat('%', #{constructionUnit}, '%')
+            </if>
+            <if test="projectStatus != null and projectStatus != ''">
+                AND i.project_status = #{projectStatus}
+            </if>
+            <if test="auditStatus != null and auditStatus != ''">
+                AND i.audit_status = #{auditStatus}
+            </if>
+            <if test="inputUnit != null and inputUnit != ''">
+                AND i.input_unit = #{inputUnit}
+            </if>
+            ${params.dataScope}
+        </where>
+        order by i.id desc
+    </select>
+
+    <insert id="insertConstructionProject" parameterType="com.ruoyi.citms.domain.ConstructionProject" useGeneratedKeys="true" keyProperty="id">
+        insert into citms_construction_project
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="projectId != null and projectId != ''">project_id,</if>
+            <if test="projectName != null and projectName != ''">project_name,</if>
+            <if test="projectCode != null and projectCode != ''">project_code,</if>
+            <if test="investmentProjectId != null">investment_project_id,</if>
+            <if test="receivedAmount != null">received_amount,</if>
+            <if test="constructionUnit != null and constructionUnit != ''">construction_unit,</if>
+            <if test="projectAddress != null and projectAddress != ''">project_address,</if>
+            <if test="totalInvestment != null">total_investment,</if>
+            <if test="paidAmount != null">paid_amount,</if>
+            <if test="generalContractor != null and generalContractor != ''">general_contractor,</if>
+            <if test="generalContractorContract != null">general_contractor_contract,</if>
+            <if test="generalContractorReceived != null">general_contractor_received,</if>
+            <if test="generalContractorPaid != null">general_contractor_paid,</if>
+            <if test="inputUnit != null and inputUnit != ''">input_unit,</if>
+            <if test="isCompleted != null">is_completed,</if>
+            <if test="projectStatus != null and projectStatus != ''">project_status,</if>
+            <if test="prevStatus != null">prev_status,</if>
+            <if test="reporterId != null">reporter_id,</if>
+            <if test="deptId != null">dept_id,</if>
+            <if test="userId != null">user_id,</if>
+            <if test="reportTime != null">report_time,</if>
+            <if test="auditStatus != null and auditStatus != ''">audit_status,</if>
+            <if test="isArchived != null">is_archived,</if>
+            <if test="isDeleted != null">is_deleted,</if>
+            <if test="createBy != null and createBy != ''">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateBy != null and updateBy != ''">update_by,</if>
+            <if test="updateTime != null">update_time,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="projectId != null and projectId != ''">#{projectId},</if>
+            <if test="projectName != null and projectName != ''">#{projectName},</if>
+            <if test="projectCode != null and projectCode != ''">#{projectCode},</if>
+            <if test="investmentProjectId != null">#{investmentProjectId},</if>
+            <if test="receivedAmount != null">#{receivedAmount},</if>
+            <if test="constructionUnit != null and constructionUnit != ''">#{constructionUnit},</if>
+            <if test="projectAddress != null and projectAddress != ''">#{projectAddress},</if>
+            <if test="totalInvestment != null">#{totalInvestment},</if>
+            <if test="paidAmount != null">#{paidAmount},</if>
+            <if test="generalContractor != null and generalContractor != ''">#{generalContractor},</if>
+            <if test="generalContractorContract != null">#{generalContractorContract},</if>
+            <if test="generalContractorReceived != null">#{generalContractorReceived},</if>
+            <if test="generalContractorPaid != null">#{generalContractorPaid},</if>
+            <if test="inputUnit != null and inputUnit != ''">#{inputUnit},</if>
+            <if test="isCompleted != null">#{isCompleted},</if>
+            <if test="projectStatus != null and projectStatus != ''">#{projectStatus},</if>
+            <if test="prevStatus != null">#{prevStatus},</if>
+            <if test="reporterId != null">#{reporterId},</if>
+            <if test="deptId != null">#{deptId},</if>
+            <if test="userId != null">#{userId},</if>
+            <if test="reportTime != null">#{reportTime},</if>
+            <if test="auditStatus != null and auditStatus != ''">#{auditStatus},</if>
+            <if test="isArchived != null">#{isArchived},</if>
+            <if test="isDeleted != null">#{isDeleted},</if>
+            <if test="createBy != null and createBy != ''">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null and updateBy != ''">#{updateBy},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+        </trim>
+    </insert>
+
+    <update id="updateConstructionProject" parameterType="com.ruoyi.citms.domain.ConstructionProject">
+        update citms_construction_project
+        <set>
+            <if test="projectId != null and projectId != ''">project_id = #{projectId},</if>
+            <if test="projectName != null and projectName != ''">project_name = #{projectName},</if>
+            <if test="projectCode != null and projectCode != ''">project_code = #{projectCode},</if>
+            <if test="investmentProjectId != null">investment_project_id = #{investmentProjectId},</if>
+            <if test="receivedAmount != null">received_amount = #{receivedAmount},</if>
+            <if test="constructionUnit != null and constructionUnit != ''">construction_unit = #{constructionUnit},</if>
+            <if test="projectAddress != null and projectAddress != ''">project_address = #{projectAddress},</if>
+            <if test="totalInvestment != null">total_investment = #{totalInvestment},</if>
+            <if test="paidAmount != null">paid_amount = #{paidAmount},</if>
+            <if test="generalContractor != null and generalContractor != ''">general_contractor = #{generalContractor},</if>
+            <if test="generalContractorContract != null">general_contractor_contract = #{generalContractorContract},</if>
+            <if test="generalContractorReceived != null">general_contractor_received = #{generalContractorReceived},</if>
+            <if test="generalContractorPaid != null">general_contractor_paid = #{generalContractorPaid},</if>
+            <if test="inputUnit != null and inputUnit != ''">input_unit = #{inputUnit},</if>
+            <if test="isCompleted != null">is_completed = #{isCompleted},</if>
+            <if test="projectStatus != null and projectStatus != ''">project_status = #{projectStatus},</if>
+            <if test="prevStatus != null">prev_status = #{prevStatus},</if>
+            <if test="reportTime != null">report_time = #{reportTime},</if>
+            <if test="auditStatus != null and auditStatus != ''">audit_status = #{auditStatus},</if>
+            <if test="isArchived != null">is_archived = #{isArchived},</if>
+            <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
+            update_time = sysdate()
+        </set>
+        where id = #{id}
+    </update>
+
+    <update id="deleteConstructionProjectByIds" parameterType="String">
+        update citms_construction_project set is_deleted = 1
+        where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+    <select id="selectMaxProjectCodeByPrefix" parameterType="String" resultType="String">
+        select max(project_code) from citms_construction_project
+        where project_code like concat(#{prefix}, '%')
+    </select>
+
+</mapper>

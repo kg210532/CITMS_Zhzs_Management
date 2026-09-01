@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""P3 建设项目模块 端到端验证（无头 API 级，后端临时 -Dshiro.user.captchaEnabled=false 启动）
+
+验证重点：
+  1. 6 个角色均能登录并访问列表（读权限 citms:construct:list 已开放给全部角色）
+  2. reporter1 新增后，各角色可见行数的「增量」符合数据权限：
+       reporter1(self)        : +1
+       leader1(dept+sub)      : +1   (reporter 在 2031 子部门)
+       viewer1(本部门201)      : +0   (2031 不在 201 范围内)
+       auditor/analyst/admin  : +1   (全部可见)
+  3. 负向：viewer1 无写权限(citms:construct:report)，新增应被拒
+  4. 编辑仅传单字段，不把其他列置空
+  5. 导出返回字节；删除后回到基线
+"""
+import urllib.request, urllib.parse, http.cookiejar, json, os
+
+os.environ["no_proxy"] = "*"; os.environ["NO_PROXY"] = "*"
+BASE = "http://127.0.0.1:8080"
+
+def make_opener():
+    cj = http.cookiejar.CookieJar()
+    return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj)), cj
+
+def req(opener, method, path, form=None, is_export=False):
+    url = BASE + path
+    data = None
+    headers = {"X-Requested-With": "XMLHttpRequest"}
+    if form is not None:
+        data = urllib.parse.urlencode(form).encode("utf-8")
+        headers["Content-Type"] = "application/x-www-form-urlencoded"
+    r = urllib.request.Request(url, data=data, method=method, headers=headers)
+    try:
+        resp = opener.open(r, timeout=15)
+        body = resp.read()
+        if is_export:
+            return resp.status, resp.headers.get("Content-Type",""), body
+        return resp.status, resp.headers.get("Content-Type",""), body.decode("utf-8","replace")
+    except urllib.error.HTTPError as e:
+        return e.code, e.headers.get("Content-Type",""), e.read().decode("utf-8","replace")
+
+def login(opener, user):
+    st, ct, body = req(opener, "POST", "/login", {"username": user, "password": "admin123", "rememberMe": "false"})
+    try:
+        j = json.loads(body); return st, j.get("code"), j.get("msg")
+    except Exception:
+        return st, None, body[:120]
+
+def get_list(opener):
+    st, ct, body = req(opener, "GET", "/citms/construct/list?pageNum=1&pageSize=200")
+    try:
+        j = json.loads(body); return st, j.get("total"), j.get("rows", [])
+    except Exception:
+        return st, None, []
+
+def add(opener, payload):
+    st, ct, body = req(opener, "POST", "/citms/construct/add", payload)
+    try:
+        j = json.loads(body); return st, j.get("code"), j.get("msg")
+    except Exception:
+        return st, None, body[:200]
+
+def edit(opener, idv, field, value):
+    st, ct, body = req(opener, "POST", "/citms/construct/edit", {"id": str(idv), field: value})
+    try:
+        j = json.loads(body); return st, j.get("code"), j.get("msg")
+    except Exception:
+        return st, None, body[:200]
+
+def remove(opener, idv):
+    st, ct, body = req(opener, "POST", "/citms/construct/remove", {"ids": str(idv)})
+    try:
+        j = json.loads(body); return st, j.get("code"), j.get("msg")
+    except Exception:
+        return st, None, body[:200]
+
+def export(opener):
+    st, ct, body = req(opener, "POST", "/citms/construct/export", is_export=True)
+    return st, len(body), ct
+
+def find_row(rows, name):
+    for r in rows:
+        if r.get("projectName") == name:
+            return r
+    return None
+
+print("=" * 70)
+print("P3 建设项目 端到端验证")
+print("=" * 70)
+
+roles = {
+    "reporter1":   ("citms_reporter",  "仅本人"),
+    "leader1":     ("citms_leader",    "本部门及下级"),
+    "viewer1":     ("citms_viewer",    "本部门"),
+    "auditor1":    ("citms_auditor",   "全部"),
+    "analyst1":    ("citms_analyst",   "全部"),
+    "admin_citms": ("citms_admin",     "全部"),
+}
+openers, initial = {}, {}
+print("\n[1] 登录 + 列表(初始数据权限)")
+for u, (rk, scope) in roles.items():
+    op, _ = make_opener()
+    st, code, msg = login(op, u)
+    ok = (code == 0)
+    openers[u] = op
+    if ok:
+        lst, total, rows = get_list(op)
+        initial[u] = total
+        print(f"  {u:12s} 登录=OK | listHTTP={lst} | 可见行数={total} | 角色={rk}({scope})")
+    else:
+        initial[u] = None
+        print(f"  {u:12s} 登录=FAIL code={code} msg={msg}")
+
+print("\n[2] reporter1 新增")
+TEST_NAME = "E2E自动化测试项目_建设"
+payload = {
+    "projectName": TEST_NAME, "constructionUnit": "测试建设单位有限公司",
+    "projectAddress": "测试区建设路1号", "totalInvestment": "5000.00",
+    "constructionScale": "建筑面积10万平米", "isCompleted": "0", "inputUnit": "建设管理部",
+}
+st, code, msg = add(openers["reporter1"], payload)
+print(f"  新增 HTTP={st} code={code} msg={msg}")
+_, _, rows = get_list(openers["reporter1"])
+nr = find_row(rows, TEST_NAME)
+new_id = nr.get("id") if nr else None
+if nr:
+    print(f"  回查: id={new_id} code={nr.get('projectCode')} status={nr.get('projectStatus')} "
+          f"audit={nr.get('auditStatus')} deptId={nr.get('deptId')} userId={nr.get('userId')} reporterId={nr.get('reporterId')}")
+    print(f"  自动填充校验: projectStatus应为IN_PROGRESS={nr.get('projectStatus')=='IN_PROGRESS'} "
+          f"auditStatus应为DRAFT={nr.get('auditStatus')=='DRAFT'} "
+          f"projectCode前缀JS+日期={ (nr.get('projectCode') or '').startswith('JS') }")
+
+print("\n[3] reporter1 编辑（仅传 projectAddress，验证不置空其他列）")
+if new_id:
+    st, code, msg = edit(openers["reporter1"], new_id, "projectAddress", "编辑后的建设地址")
+    print(f"  编辑 HTTP={st} code={code} msg={msg}")
+    _, _, rows2 = get_list(openers["reporter1"])
+    r2 = find_row(rows2, TEST_NAME)
+    if r2:
+        print(f"  回查: 地址='{r2.get('projectAddress')}' 建设单位(应保持)='{r2.get('constructionUnit')}' "
+              f"总投资(应保持)='{r2.get('totalInvestment')}' 编号(应保持)='{r2.get('projectCode')}'")
+
+print("\n[4] reporter1 导出")
+st, size, ct = export(openers["reporter1"])
+print(f"  导出 HTTP={st} ContentType={ct} 字节={size} -> {'OK' if size>0 else 'FAIL'}")
+
+print("\n[5] 负向：viewer1（只读角色）尝试新增，应被拒绝")
+st, code, msg = add(openers["viewer1"], {"projectName": "越权新增_应失败", "constructionUnit": "x"})
+refused = (code != 0) or (st in (403, 302))
+print(f"  viewer1 新增 HTTP={st} code={code} msg={msg} -> {'已拒绝(符合预期)' if refused else '⚠️ 未拒绝(异常!)'}")
+
+print("\n[6] 新增后 数据权限隔离复测（增量断言）")
+expect_delta = {"reporter1": 1, "leader1": 1, "viewer1": 0, "auditor1": 1, "analyst1": 1, "admin_citms": 1}
+after, allok = {}, True
+for u in roles:
+    _, total, _ = get_list(openers[u]); after[u] = total
+    d = (after[u]-initial[u]) if (after[u] is not None and initial[u] is not None) else None
+    exp = expect_delta[u]
+    ok = (d == exp)
+    allok = allok and ok
+    print(f"  {u:12s} 初始={initial[u]} -> 新增后={after[u]} (Δ={d}, 期望={exp}) -> {'OK' if ok else '⚠️ 不符'}")
+
+print("\n[7] reporter1 删除")
+if new_id:
+    st, code, msg = remove(openers["reporter1"], new_id)
+    print(f"  删除 HTTP={st} code={code} msg={msg}")
+
+print("\n[8] 删除后 复核（应全部回到基线）")
+final, allok2 = {}, True
+for u in roles:
+    _, total, _ = get_list(openers[u]); final[u] = total
+    ok = (total == initial[u])
+    allok2 = allok2 and ok
+    print(f"  {u:12s} 删除后={total} 期望={initial[u]} -> {'OK' if ok else 'WARN'}")
+
+print("\n" + "=" * 70)
+print("结果: " + ("PASS ✅" if (allok and allok2 and refused and new_id) else "CHECK ABOVE ⚠️"))
+print("=" * 70)

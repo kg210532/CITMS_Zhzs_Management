@@ -28,7 +28,7 @@ const MENU_TREE = [
         type: 'M',
         children: [
           { id: 2003, name: '招商引资项目', path: '/citms/invest/report', icon: 'Flag', type: 'C', perms: 'citms:invest:report', view: 'InvestReport' },
-          { id: 2004, name: '建设项目', path: '/citms/construct/report', icon: 'OfficeBuilding', type: 'C', perms: 'citms:construct:report' },
+          { id: 2004, name: '建设项目', path: '/citms/construct/report', icon: 'OfficeBuilding', type: 'C', perms: 'citms:construct:list', view: 'ConstructReport' },
           { id: 2005, name: '土地出让', path: '/citms/land/report', icon: 'MapLocation', type: 'C', perms: 'citms:land:report' },
           { id: 2006, name: '税务数据', path: '/citms/tax/report', icon: 'Money', type: 'C', perms: 'citms:tax:report' }
         ]
