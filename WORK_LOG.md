@@ -13,6 +13,7 @@
 | P0 | 2026-08-31 | 环境校验与版本管理基线 | ✅ 已完成 |
 | P1 | 2026-09-01 | 数据库设计与建库 | ✅ 已完成 |
 | P2 | 2026-09-01 | 前端脚手架与系统基础 | ✅ 已完成 |
+| P3 | 2026-09-01 | 招商模块端到端切片（CRUD+数据权限+导入导出） | ✅ 已完成 |
 
 ---
 
@@ -130,3 +131,39 @@
 - **约束守住**：未改动后端原生表与框架代码，未新增 Maven 模块，未触碰 7 条红线。
 - **版本留痕**：P2 代码提交 + 标签 `v0.2-P2-frontend` 待联调验收后推送 GitHub 私有库。
 - **边界（后续阶段）**：业务功能页为占位；按角色隐藏菜单、用户真实信息展示待后端只读接口；ECharts 统计图表待"数据统计"模块实现。
+
+---
+
+## P3 阶段 · 招商引资模块端到端切片
+
+### 完成事项
+
+- 按用户明确优先级（先实现功能模块、跑通业务流程、数据权限合规；统计图表暂缓），完成**招商引资**模块的端到端垂直切片，作为其余模块（建设/土地/税务/审核/公告）的可复制模板。
+- **数据权限前置**：`sql/p3_01_invest_datascope_cols.sql` 为 `citms_investment_project` 增加 `dept_id`/`user_id` 两列（幂等），回填 25 行种子数据（dept_id 取上报人部门、user_id=reporter_id）；同步补 `sql/p1_01_schema.sql` 建表语句，保证可重复构建。
+- **后端 6 文件**（包 `com.ruoyi.citms`，纯新增、零改若依原生代码/表）：
+  - `domain/InvestProject.java`：全字段实体（继承 BaseEntity，手动 getter/setter，金额 `BigDecimal`，布尔 `Integer(0/1)`，`dept_id`/`user_id` 数据权限列）。
+  - `mapper/InvestProjectMapper.java` + `resources/mapper/citms/InvestProjectMapper.xml`：列表（带 `from ... i` 别名 + `${params.dataScope}` 数据权限片段）、详情、插入（仅业务字段）、更新（保留上报人/编号/创建信息）、逻辑删除、按前缀取最大编号。
+  - `service/IInvestProjectService.java` + `impl/InvestProjectServiceImpl.java`：`@DataScope(deptAlias="i",userAlias="i")` 列表；插入自动填充 上报人/部门/用户/编号(`ZS`+日期+4位序号)/状态(IN_TALK)/审核(DRAFT)/时间；更新采用**存量合并**（仅覆盖入参非空字段，避免部分更新把其他列置空）；导入按编号去重。
+  - `controller/InvestProjectController.java`：`/citms/invest/{list,/{id},add,edit,remove,export,importData,importTemplate}`，表单绑定（无 @RequestBody），写操作 `@RequiresPermissions("citms:invest:report")`，读操作 `@RequiresPermissions("citms:invest:list")`。
+- **权限读/写分离（数据权限合规关键修复）**：原所有端点共用 `citms:invest:report`，导致 viewer/auditor/analyst 等只读角色无法查看本部门/全部数据。`sql/p3_02_permissions.sql` 将菜单 2003 权限改为 `citms:invest:list`（授予全部 citms 角色 + admin），新增按钮 2101 权限 `citms:invest:report`（仅授予 reporter/leader/admin_citms/admin）。
+- **前端 3 件套**：`utils/request.js`（FormData 自动去 Content-Type；blob 响应原样返回供 Excel 下载）、`api/invest.js`（8 个接口）、`views/invest/report.vue`（搜索/表格/字典渲染/分页/增改对话框/导入导出）；`router/index.js` 与 `config/menu.js` 接线（菜单 2003 → 视图 InvestReport）。`npm run build` 通过（1695 模块，report 独立 chunk）。
+- **端到端验证（E2E）**：临时以 `-Dshiro.user.captchaEnabled=false` 启动后端（纯 JVM 参数、不改文件），用脚本 `e2e_invest_test.py` 驱动 6 角色登录→列表→新增→编辑→导出→删除全流程，并核验数据权限隔离，验证通过后恢复原启动参数（验证码重新开启）。
+
+### 遇到的问题与解决方案
+
+| 问题 | 原因 | 解决方案 |
+|------|------|----------|
+| viewer1/auditor1/analyst1 登录后列表返回空/异常 | `list`/`getInfo` 与写操作共用 `citms:invest:report` 权限，只读角色无该权限被 Shiro 重定向到登录页 | 拆分为 `citms:invest:list`（读，全员）+ `citms:invest:report`（写，仅 reporter/leader/admin），并播种菜单/角色权限（见 `p3_02_permissions.sql`）。 |
+| 编辑接口报 `Column 'project_name' cannot be null` | update mapper 更新全部列，仅传部分字段时其余列被置空，触发 NOT NULL 约束 | service 更新前先 `selectById` 取存量，仅用入参**非空字段**覆盖（`BeanUtils.copyProperties` + 忽略 null 属性名），保留未传字段与系统归属字段。 |
+| 登录报 `rememberMe` 空指针 | `SysLoginController.ajaxLogin` 的 `Boolean rememberMe` 未传时为 null，自动拆箱 NPE | 测试脚本登录表单补 `rememberMe=false`（真实前端登录页本就带该字段，仅脚本缺省）。 |
+| 后端 E2E 受图形验证码阻挡 | `CaptchaValidateFilter` 校验会话中的算术码，自动化无法获取 | 以 `-Dshiro.user.captchaEnabled=false` 临时关闭（运行时 JVM 参数，不改任何文件），验证完毕即恢复，最终态验证码开启、未授权访问 `/citms/invest/list` 回到 302 重定向。 |
+| `ps`/部分 shell 在沙箱受限；`curl` 走本机代理返回 502 | 环境限制 | 用 `lsof -ti:8080` 查端口、`curl --noproxy '*'` 绕过代理；后台 JVM 用 `run_in_background` 直接托管（不用 `nohup &`，避免进程组被杀）。 |
+
+### 结论 / 产出
+
+- **招商模块跑通**：增删改查 + 分页 + 数据权限 + Excel 导入导出 全链路可用，新增自动生成 `ZS20260901xxxx` 编号与 `IN_TALK/DRAFT` 初始状态。
+- **数据权限合规**：reporter1(仅本人) 见本人 4 行、leader1(本部门及下级) 见 203+2031/2032 共 4 行、viewer1(本部门) 见本部门(当前 0 行但可正常打开列表)、auditor/analyst/admin_citms(全部) 见 25 行；新增后各角色可见行数按权限正确增减，删除后回到基线。
+- **RBAC 修正**：读/写权限拆分，只读角色不再被锁死在登录页，写权限仅授予数据录入与管理人员。
+- **约束守住**：仅新增 `com.ruoyi.citms` 包与 `citms_` 表列；未改若依原生表/框架/`quartz`；未新建 Maven 模块；列表均经 PageHelper；依赖仅原规划。
+- **版本留痕**：本地提交 + 标签 `v0.3-P3-invest`（按约定**暂不推送**，待用户验收后指示再 push 私有库）。
+- **下一步**：以本切片为模板，复制实现 建设/土地/税务/审核/公告 模块（P3-1…P3-n），再进入"数据统计"模块（图表汇报）与全局数据权限联调。

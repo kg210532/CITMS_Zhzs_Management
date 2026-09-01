@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.citms.mapper.InvestProjectMapper">
+
+    <resultMap type="InvestProject" id="InvestProjectResult">
+        <result property="id"                column="id"/>
+        <result property="projectId"         column="project_id"/>
+        <result property="projectName"       column="project_name"/>
+        <result property="projectCode"       column="project_code"/>
+        <result property="signTime"          column="sign_time"/>
+        <result property="companyName"       column="company_name"/>
+        <result property="investorName"      column="investor_name"/>
+        <result property="industryType"      column="industry_type"/>
+        <result property="investmentAmount"  column="investment_amount"/>
+        <result property="receivedAmount"    column="received_amount"/>
+        <result property="paidAmount"        column="paid_amount"/>
+        <result property="projectContent"    column="project_content"/>
+        <result property="projectAddress"    column="project_address"/>
+        <result property="area"              column="area"/>
+        <result property="postalCode"        column="postal_code"/>
+        <result property="constructionUnitName" column="construction_unit_name"/>
+        <result property="financePerson"     column="finance_person"/>
+        <result property="financePhone"      column="finance_phone"/>
+        <result property="bankName"          column="bank_name"/>
+        <result property="bankAccount"       column="bank_account"/>
+        <result property="invoiceTitle"      column="invoice_title"/>
+        <result property="agreementContent"  column="agreement_content"/>
+        <result property="isIntendedContract" column="is_intended_contract"/>
+        <result property="inputUnit"         column="input_unit"/>
+        <result property="generalContractorPerson" column="general_contractor_person"/>
+        <result property="generalContractorProgress" column="general_contractor_progress"/>
+        <result property="generalContractorContract" column="general_contractor_contract"/>
+        <result property="generalContractorReceived" column="general_contractor_received"/>
+        <result property="generalContractorPaid" column="general_contractor_paid"/>
+        <result property="generalContractorInputUnit" column="general_contractor_input_unit"/>
+        <result property="progressInvestment" column="progress_investment"/>
+        <result property="isCompleted"       column="is_completed"/>
+        <result property="projectStatus"     column="project_status"/>
+        <result property="prevStatus"        column="prev_status"/>
+        <result property="reporterId"        column="reporter_id"/>
+        <result property="reportTime"        column="report_time"/>
+        <result property="auditStatus"       column="audit_status"/>
+        <result property="isArchived"        column="is_archived"/>
+        <result property="isDeleted"         column="is_deleted"/>
+        <result property="deptId"            column="dept_id"/>
+        <result property="userId"            column="user_id"/>
+        <result property="createBy"          column="create_by"/>
+        <result property="createTime"        column="create_time"/>
+        <result property="updateBy"          column="update_by"/>
+        <result property="updateTime"        column="update_time"/>
+    </resultMap>
+
+    <sql id="selectInvestProjectVo">
+        select id, project_id, project_name, project_code, sign_time, company_name, investor_name,
+               industry_type, investment_amount, received_amount, paid_amount, project_content,
+               project_address, area, postal_code, construction_unit_name, finance_person, finance_phone,
+               bank_name, bank_account, invoice_title, agreement_content, is_intended_contract, input_unit,
+               general_contractor_person, general_contractor_progress, general_contractor_contract,
+               general_contractor_received, general_contractor_paid, general_contractor_input_unit,
+               progress_investment, is_completed, project_status, prev_status, reporter_id, report_time,
+               audit_status, is_archived, is_deleted, dept_id, user_id, create_by, create_time, update_by, update_time
+        from citms_investment_project i
+    </sql>
+
+    <select id="selectInvestmentProjectById" parameterType="Long" resultMap="InvestProjectResult">
+        <include refid="selectInvestProjectVo"/>
+        where id = #{id}
+    </select>
+
+    <select id="selectInvestmentProjectByCode" parameterType="String" resultMap="InvestProjectResult">
+        <include refid="selectInvestProjectVo"/>
+        where project_code = #{projectCode} and is_deleted = 0
+    </select>
+
+    <select id="selectInvestmentProjectList" parameterType="InvestProject" resultMap="InvestProjectResult">
+        <include refid="selectInvestProjectVo"/>
+        <where>
+            i.is_deleted = 0
+            <if test="projectName != null and projectName != ''">
+                AND i.project_name like concat('%', #{projectName}, '%')
+            </if>
+            <if test="projectCode != null and projectCode != ''">
+                AND i.project_code like concat('%', #{projectCode}, '%')
+            </if>
+            <if test="companyName != null and companyName != ''">
+                AND i.company_name like concat('%', #{companyName}, '%')
+            </if>
+            <if test="industryType != null and industryType != ''">
+                AND i.industry_type = #{industryType}
+            </if>
+            <if test="area != null and area != ''">
+                AND i.area = #{area}
+            </if>
+            <if test="inputUnit != null and inputUnit != ''">
+                AND i.input_unit = #{inputUnit}
+            </if>
+            <if test="projectStatus != null and projectStatus != ''">
+                AND i.project_status = #{projectStatus}
+            </if>
+            <if test="auditStatus != null and auditStatus != ''">
+                AND i.audit_status = #{auditStatus}
+            </if>
+            <if test="financePerson != null and financePerson != ''">
+                AND i.finance_person like concat('%', #{financePerson}, '%')
+            </if>
+        </where>
+        ${params.dataScope}
+        order by i.id desc
+    </select>
+
+    <insert id="insertInvestmentProject" parameterType="InvestProject">
+        insert into citms_investment_project (
+            project_id, project_name, project_code, sign_time, company_name, investor_name,
+            industry_type, investment_amount, received_amount, paid_amount, project_content,
+            project_address, area, postal_code, construction_unit_name, finance_person, finance_phone,
+            bank_name, bank_account, invoice_title, agreement_content, is_intended_contract, input_unit,
+            general_contractor_person, general_contractor_progress, general_contractor_contract,
+            general_contractor_received, general_contractor_paid, general_contractor_input_unit,
+            progress_investment, is_completed, project_status, prev_status, reporter_id, dept_id, user_id,
+            report_time, audit_status, is_archived, is_deleted, create_by, create_time, update_by, update_time
+        ) values (
+            #{projectId}, #{projectName}, #{projectCode}, #{signTime}, #{companyName}, #{investorName},
+            #{industryType}, #{investmentAmount}, #{receivedAmount}, #{paidAmount}, #{projectContent},
+            #{projectAddress}, #{area}, #{postalCode}, #{constructionUnitName}, #{financePerson}, #{financePhone},
+            #{bankName}, #{bankAccount}, #{invoiceTitle}, #{agreementContent}, #{isIntendedContract}, #{inputUnit},
+            #{generalContractorPerson}, #{generalContractorProgress}, #{generalContractorContract},
+            #{generalContractorReceived}, #{generalContractorPaid}, #{generalContractorInputUnit},
+            #{progressInvestment}, #{isCompleted}, #{projectStatus}, #{prevStatus}, #{reporterId}, #{deptId}, #{userId},
+            #{reportTime}, #{auditStatus}, #{isArchived}, #{isDeleted}, #{createBy}, sysdate(), #{updateBy}, sysdate()
+        )
+    </insert>
+
+    <update id="updateInvestmentProject" parameterType="InvestProject">
+        update citms_investment_project
+        <set>
+            project_name = #{projectName},
+            sign_time = #{signTime},
+            company_name = #{companyName},
+            investor_name = #{investorName},
+            industry_type = #{industryType},
+            investment_amount = #{investmentAmount},
+            received_amount = #{receivedAmount},
+            paid_amount = #{paidAmount},
+            project_content = #{projectContent},
+            project_address = #{projectAddress},
+            area = #{area},
+            postal_code = #{postalCode},
+            construction_unit_name = #{constructionUnitName},
+            finance_person = #{financePerson},
+            finance_phone = #{financePhone},
+            bank_name = #{bankName},
+            bank_account = #{bankAccount},
+            invoice_title = #{invoiceTitle},
+            agreement_content = #{agreementContent},
+            is_intended_contract = #{isIntendedContract},
+            input_unit = #{inputUnit},
+            general_contractor_person = #{generalContractorPerson},
+            general_contractor_progress = #{generalContractorProgress},
+            general_contractor_contract = #{generalContractorContract},
+            general_contractor_received = #{generalContractorReceived},
+            general_contractor_paid = #{generalContractorPaid},
+            general_contractor_input_unit = #{generalContractorInputUnit},
+            progress_investment = #{progressInvestment},
+            is_completed = #{isCompleted},
+            project_status = #{projectStatus},
+            prev_status = #{prevStatus},
+            audit_status = #{auditStatus},
+            is_archived = #{isArchived},
+            update_by = #{updateBy},
+            update_time = sysdate()
+        </set>
+        where id = #{id}
+    </update>
+
+    <update id="deleteInvestmentProjectByIds" parameterType="String">
+        update citms_investment_project set is_deleted = 1, update_time = sysdate()
+        where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+    <select id="selectMaxProjectCodeByPrefix" parameterType="String" resultType="String">
+        select MAX(project_code) from citms_investment_project
+        where project_code like concat(#{prefix}, '%')
+    </select>
+
+</mapper>

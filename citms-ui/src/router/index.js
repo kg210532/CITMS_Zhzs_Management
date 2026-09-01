@@ -8,6 +8,7 @@ import { isAuthenticated } from '@/utils/auth'
 // 视图组件映射：P2 阶段仅首页为真实看板，其余业务/管理页统一占位（后续阶段替换）
 const VIEW_MAP = {
   Dashboard: () => import('@/views/dashboard/index.vue'),
+  InvestReport: () => import('@/views/invest/report.vue'),
   Placeholder: () => import('@/views/placeholder/index.vue')
 }
 

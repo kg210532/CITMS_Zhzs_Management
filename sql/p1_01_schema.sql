@@ -55,6 +55,8 @@ CREATE TABLE citms_investment_project (
   project_status          VARCHAR(32)  NOT NULL COMMENT '项目状态(字典:citms_inv_status)',
   prev_status             VARCHAR(32)  DEFAULT '' COMMENT '进入暂停/搁置前的状态(D-02恢复用)',
   reporter_id             BIGINT       NOT NULL COMMENT '上报人ID→sys_user',
+  dept_id                 BIGINT       DEFAULT NULL COMMENT '上报人部门ID(数据权限:部门/部门及下级过滤用)',
+  user_id                 BIGINT       DEFAULT NULL COMMENT '上报人用户ID(数据权限:仅本人过滤用,与reporter_id语义一致)',
   report_time             DATETIME     DEFAULT NULL COMMENT '上报时间',
   audit_status            VARCHAR(32)  NOT NULL COMMENT '审核状态(字典:citms_audit_status)',
   is_archived             TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '是否归档 0否1是',

@@ -1,0 +1,27 @@
+package com.ruoyi.citms.service;
+
+import java.util.List;
+import com.ruoyi.citms.domain.InvestProject;
+
+/**
+ * 招商引资项目 业务接口
+ *
+ * @author CITMS
+ */
+public interface IInvestProjectService
+{
+    public InvestProject selectInvestmentProjectById(Long id);
+
+    /** 列表查询（方法上加 @DataScope 以注入数据权限过滤） */
+    public List<InvestProject> selectInvestmentProjectList(InvestProject investProject);
+
+    public int insertInvestmentProject(InvestProject investProject);
+
+    public int updateInvestmentProject(InvestProject investProject);
+
+    /** 逻辑删除（按逗号分隔的 id 串） */
+    public int deleteInvestmentProjectByIds(String ids);
+
+    /** Excel 批量导入；返回处理结果描述信息 */
+    public String importInvestmentProject(List<InvestProject> investProjectList, boolean updateSupport, String operName);
+}

@@ -14,11 +14,15 @@ const request = axios.create({
 // 请求拦截：表单提交（RuoYi 后端接口多为表单参数）
 request.interceptors.request.use(
   (config) => {
-    if (config.method && config.method.toLowerCase() === 'post' && config.data && typeof config.data === 'object' && !(config.data instanceof URLSearchParams)) {
+    const data = config.data
+    if (data instanceof FormData) {
+      // 文件上传：交给 axios 自动设置 multipart/form-data 边界
+      if (config.headers) delete config.headers['Content-Type']
+    } else if (config.method && config.method.toLowerCase() === 'post' && data && typeof data === 'object' && !(data instanceof URLSearchParams)) {
       // 转表单格式（与 RuoYi 后端 @RequestParam 匹配）
       const params = new URLSearchParams()
-      Object.keys(config.data).forEach((k) => {
-        if (config.data[k] !== undefined && config.data[k] !== null) params.append(k, config.data[k])
+      Object.keys(data).forEach((k) => {
+        if (data[k] !== undefined && data[k] !== null) params.append(k, data[k])
       })
       config.data = params
     }
@@ -30,6 +34,10 @@ request.interceptors.request.use(
 // 响应拦截
 request.interceptors.response.use(
   (response) => {
+    // 文件下载（blob/arraybuffer）：原样返回，由调用方处理二进制流
+    if (response.config.responseType === 'blob' || response.config.responseType === 'arraybuffer') {
+      return response
+    }
     const data = response.data
     // 会话失效：后端 Shiro 对未登录请求返回登录页 HTML（302 被 axios 跟随）
     if (typeof data === 'string') {
