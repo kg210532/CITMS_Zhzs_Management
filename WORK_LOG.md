@@ -1,0 +1,114 @@
+# 项目工作日志 · 综合治税系统（CITMS）
+
+> 本文档为分阶段工作日志，用于**痕迹可追溯、快速定位、进度透明、经验沉淀**。
+> 每完成一个阶段，按"完成事项 / 遇到的问题与解决方案 / 结论与产出"三段式追加对应章节，并更新顶部「阶段概览」表的时间与状态。
+> **更新机制**：新增阶段一律追加在文末（P0 → Pn 顺序累积，不删除历史）；新章节初始状态填 `⏳ 进行中`，阶段验收后改为 `✅ 已完成`。
+
+---
+
+## 阶段概览
+
+| 阶段 | 时间 | 核心任务 | 状态 |
+|------|------|----------|------|
+| P0 | 2026-08-31 | 环境校验与版本管理基线 | ✅ 已完成 |
+| P1 | 2026-09-01 | 数据库设计与建库 | ✅ 已完成 |
+| P2 | - | 前端脚手架与系统基础 | ⏳ 未开始 |
+
+---
+
+## P0 阶段 · 环境校验与版本管理基线
+
+### 完成事项
+
+- **技术实现方案定稿**：产出 `CITMS_技术实现方案_V1.0.md`（项目根目录 Markdown），含项目概述、技术架构、模块划分、数据库设计、接口设计、实施步骤、风险与第 8 章版本管理规范。
+- **本机环境基线实测**（后续所有工作以此为准）：
+  - 若依为 **RuoYi 4.8.3 非分离版**（Thymeleaf + jQuery + bootstrap-table + ztree + layer），**非 RuoYi-Vue**。
+  - 路径 `/Users/chen_mac/WorkBuddy/2026-08-27-10-52-31/RuoYi-4.8.3`；启停脚本 `start-all.sh` / `stop-all.sh`。
+  - **Spring Boot 4.0.3 + JDK17 + MyBatis（非 Plus）+ Shiro + Druid + PageHelper**；缓存用 **EhCache，本机无 Redis**。
+  - DB：**MySQL 5.7.31 @ 端口 3307**（旧 MySQL 8 占 3306），库 `ry`，应用端口 8080，默认账号 `admin/admin123`。
+  - 端口配置外置到 `ruoyi-admin/.../resources/config/application.properties`（SB4 下 jar 内 `server` 块绑定异常，启动须带 `--server.port=8080`）。
+  - 内置 `DataScopeAspect` 五档数据权限（1 全部 / 2 自定义 / 3 部门 / 4 部门及下级 / 5 仅本人）；含 quartz 与 generator 模块。
+  - Node 22.22.2 + npm 10.9.7 可用；附件目录 `~/ruoyi/uploadPath`。
+- **核心架构决策**：
+  - 后端 100% 复用若依、**零改造认证**；新建独立 Vue3 + Element Plus 前端（Vite 代理 `/dev-api` → 8080，复用 Shiro Session Cookie）。
+  - 业务代码放 `ruoyi-system` 下 `com.ruoyi.citms` 包，**不新建 Maven 模块**（少改构建配置 = 少故障点）。
+  - 选 Vue3 而非沿用 Thymeleaf 主因：AI 在该技术栈产出质量显著更高。
+  - 立 **7 条红线**：不改 `com.ruoyi.system/framework/common/quartz`；只加 EasyExcel + Jsoup 两依赖；不改数据库与端口配置；只增表不改若依原生表；业务接口一律返回 `AjaxResult`/`TableDataInfo`；列表必须 PageHelper。
+  - **MySQL 5.7 硬约束**：禁用 CTE（`WITH`）与窗口函数（`OVER`），统计 SQL 改用派生表 / 条件聚合。
+  - **32 条需求歧义裁决**（附录 A，D-01~D-32），代码以 `// DECISION-D-xx` 标注便于追溯与推翻。
+- **版本管理基线落地**：
+  - 开源协议核对：本机 `RuoYi-4.8.3/LICENSE` 为 **MIT**（非 Apache-2.0），允许商用闭源；**禁用 RuoYi-Vue-Plus 等 GPL-3.0 衍生版**。
+  - 工具链确认：**已有 Qoder IDE.app**（VS Code 内核），无需另装 IDE；已有 Navicat Premium。
+  - 结论**不换 RuoYi-Vue**（无 Redis / Vue2 冲突 / 数据库 schema 不同）；仅按需 clone 参考实现，不并入构建。
+  - GitHub **私有仓库** + SSH 推送；本地仓库初始化，基线提交 `bdf14d6` + 标签 `v0.0-baseline`；分支对齐为 `master`。
+  - 创建仓库根 `.gitignore`（排除 `application-druid.yml` / `.env*` / `target/` / `node_modules/` / `uploadPath/` / `.workbuddy/`）与脱敏模板 `application-druid.yml.example`。
+- **PRD 与需求把关**：完成 PRD V1.2 修订（31 条业务澄清回填，约 1896→1987 行）、需求把关结论 `综合治税系统_需求把关结论_V1.2.md`（结论：有条件进入开发 / Conditional Go）。
+
+### 遇到的问题与解决方案
+
+| 问题 | 原因 | 解决方案 |
+|------|------|----------|
+| `git` 命令报错 "invalid active developer path" | macOS 自带 git 是 xcrun shim，CommandLineTools（CLT）目录存在但为空（缺 xcrun），CLT 损坏 | 用户安装 **Xcode Command Line Tools**（`xcode-select --install`）后恢复；Apple Git 2.37.1 可用。**教训：macOS 上 git/clang 报此错，正确解法就是重装 CLT，不要先去 brew 编译。** |
+| GitHub 设备授权（OAuth）在本机始终超时 | 本机走 Clash 代理，对 `github.com/login/device/code` 的 POST 一律超时（GET/HEAD 与 api.github.com 正常，仅此路径不通） | 改用 **SSH 通道**：生成 ed25519 密钥（`~/.ssh/id_ed25519`，无口令），公钥交用户添加至 GitHub 账号，推送改走 `git@github.com:...` SSH 地址。 |
+| WebFetch 复核仓库是否已私有时误判"仍公开" | WebFetch 对 `api.github.com` 有约 **15 分钟缓存**，返回的是转私有前的旧值（pushed_at 仍为旧日期） | 绕开缓存，在沙盒内直接 `curl https://api.github.com/repos/...`，实测返回 **404 = 已私有**，确认私有化成功。 |
+| 仓库转私有后 GitHub MCP 连接器对本仓库 404 | MCP 连接器仅有 `public_repo` scope，对私有库无权访问 | 远程复核改用 `git ls-remote` / `curl`；MCP 工具此后对本仓库不再可用。 |
+
+### 结论 / 产出
+
+- **环境基线锁定**：RuoYi 4.8.3 非分离版 + SB4/JDK17/MyBatis/Shiro/EhCache + MySQL 5.7.31@3307 + 独立 Vue3 前端（Vite 代理复用 Shiro Cookie）。
+- **版本管理就绪**：GitHub 私有仓库（`kg210532/CITMS_Zhzs_Management`，master 分支，SSH 认证），基线 `v0.0-baseline`，`.gitignore` 已排除敏感与构建产物。
+- **关键约束沉淀**：7 条红线、MySQL 5.7 禁用 CTE/窗口函数、32 条需求裁决 D-01~D-32、推送一律走 SSH（勿改 HTTPS）。
+- **下一步**：进入 P1 数据库设计与建库。
+
+---
+
+## P1 阶段 · 数据库设计与建库
+
+### 完成事项
+
+- **目标库**：MySQL 5.7.31 @ 3307 / 库 `ry`（用户为省内存停了 MySQL 8.0.11@3306，若依依赖的 3307 保持运行）。
+- **产出 4 份 SQL 脚本**（位于 `sql/` 目录）：
+  - `p1_01_schema.sql`：18 张 `citms_` 新建表（**8 业务实体 + 10 技术支撑**），含公共审计字段、`DECIMAL(18,2)` 金额、枚举存编码。
+  - `p1_02_dict.sql`：19 类 `citms_` 业务字典 / 115 条值。
+  - `p1_03_menu_org_user.sql`：12 部门树 / 6 业务角色 / 6 演示用户 / 29 业务菜单 / 关联，并隐藏若依演示部门。
+  - `p1_04_demo_data.sql`：企业 15 / 招商 25 / 建设 20 / 土地 20 / 税务 29 / 公告 3 / 审核 3 / 节假日 32 / 状态流转 34 / 关键字段 17（**全部虚构数据**）。
+- **关键决策落地**（对应技术方案附录 A）：
+  - D-02：状态机 `prev_status` 字段（暂停 / 搁置恢复用）。
+  - D-05：税务唯一约束 = (tax_id_number + tax_period + tax_type) 三元组 `uk_tax_triple`，已验证生效。
+  - D-06：企业主数据表 `citms_enterprise`（统一社会信用代码主键）。
+  - D-07：数据权限按上报人部门过滤。
+- **演示账号**（密码统一 `admin123`，复用 admin 哈希）：
+  `admin_citms`(系统管理员) / `reporter1`(上报) / `auditor1`(审核) / `analyst1`(分析) / `leader1`(领导) / `viewer1`(查看)。
+- **执行与校验**：
+  - S0 全量备份 `backup/ry_before_p1_20260901.sql`（66KB / 32 表）。
+  - S2 执行后验证：表总数 50 / 字典 29 类型 115 值 / 用户 8 / 角色 8 / 菜单 29 业务 / 部门 12 正常。
+  - S4 重启若依后端（仅重启 jar，不动 MySQL），8080 响应 **HTTP 200**，证明数据被应用正确加载。
+  - S6 git 提交 + 标签 **`v0.1-P1-db`** 推送 GitHub 私有仓库（master 至 `dca9dcd`）。
+
+### 遇到的问题与解决方案
+
+| 问题 | 原因 | 解决方案 |
+|------|------|----------|
+| `p1_03` 脚本首跑报 1054 错误（Unknown column 'remark'） | `sys_dept` 表**无 `remark` 字段**（与若依常见版本字段不一致） | 去掉 `remark` 字段；脚本前置 `DELETE` 幂等段，保障可安全重跑；修正后重跑成功。 |
+
+### 结论 / 产出
+
+- **数据库骨架建成**：`ry` 库由 32 表增至 **50 表**，业务表、字典、组织机构、角色菜单、演示数据全部就位，唯一约束与状态机机制已生效。
+- **可登录验证环境**：6 个演示账号（admin123）覆盖系统管理员 / 上报 / 审核 / 分析 / 领导 / 查看五类角色，便于后续按角色验证菜单与数据权限差异。
+- **版本留痕**：提交 + 标签 `v0.1-P1-db`，数据库阶段冻结门禁通过。
+- **待办（归入 P2）**：S5"6 账号浏览器登录看菜单差异"依赖 Vue3 前端，将在 P2 联调阶段验证。
+
+---
+
+## P2 阶段 · 前端脚手架与系统基础
+
+### 状态：⏳ 未开始（规划要点占位）
+
+- **前端技术栈**：Vite + Vue3 + Element Plus + ECharts + Pinia + Vue Router + Axios；独立工程 `citms-ui`（端口 5173），Vite 代理 `/dev-api` → 8080 复用 Shiro Session Cookie 认证。
+- **后端**：在若依 `com.ruoyi.citms` 包下编写业务代码，**不改动框架内核**（遵守 P0 七条红线）。
+- **先落地系统基础模块**：
+  1. 身份切换器（顶栏角色下拉，替代登录环节，保留 RBAC 判定）——对应 P1 待办的 S5 多账号菜单差异验证。
+  2. 动态菜单渲染（按角色/权限拉取若依菜单）。
+  3. 字典标签组件（对接 `p1_02` 业务字典）。
+
+> 本阶段开工时，将在此处按三段式补充「完成事项 / 遇到的问题与解决方案 / 结论与产出」，并回填顶部概览表的时间与状态。
