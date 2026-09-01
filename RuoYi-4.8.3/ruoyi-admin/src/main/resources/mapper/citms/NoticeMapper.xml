@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.citms.mapper.NoticeMapper">
+
+    <resultMap type="com.ruoyi.citms.domain.Notice" id="NoticeResult">
+        <id column="id" property="id"/>
+        <result column="notice_id" property="noticeId"/>
+        <result column="title" property="title"/>
+        <result column="notice_type" property="noticeType"/>
+        <result column="content" property="content"/>
+        <result column="remind_method" property="remindMethod"/>
+        <result column="publisher_id" property="publisherId"/>
+        <result column="publish_time" property="publishTime"/>
+        <result column="status" property="status"/>
+        <result column="is_deleted" property="isDeleted"/>
+        <result column="dept_id" property="deptId"/>
+        <result column="user_id" property="userId"/>
+        <result column="create_by" property="createBy"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_by" property="updateBy"/>
+        <result column="update_time" property="updateTime"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        i.id, i.notice_id, i.title, i.notice_type, i.content, i.remind_method,
+        i.publisher_id, i.publish_time, i.status, i.is_deleted,
+        i.dept_id, i.user_id, i.create_by, i.create_time, i.update_by, i.update_time
+    </sql>
+
+    <select id="selectNoticeList" parameterType="com.ruoyi.citms.domain.Notice" resultMap="NoticeResult">
+        SELECT <include refid="Base_Column_List"/>
+        FROM citms_notice i
+        <where>
+            i.is_deleted = 0
+            <if test="noticeId != null and noticeId != ''"> AND i.notice_id = #{noticeId} </if>
+            <if test="title != null and title != ''"> AND i.title LIKE CONCAT('%', #{title}, '%') </if>
+            <if test="noticeType != null and noticeType != ''"> AND i.notice_type = #{noticeType} </if>
+            <if test="status != null and status != ''"> AND i.status = #{status} </if>
+            <if test="publisherId != null"> AND i.publisher_id = #{publisherId} </if>
+            ${params.dataScope}
+        </where>
+        ORDER BY i.create_time DESC
+    </select>
+
+    <select id="selectNoticeById" parameterType="Long" resultMap="NoticeResult">
+        SELECT <include refid="Base_Column_List"/>
+        FROM citms_notice i
+        WHERE i.id = #{id} AND i.is_deleted = 0
+    </select>
+
+    <select id="selectNoticeByNoticeId" parameterType="String" resultMap="NoticeResult">
+        SELECT <include refid="Base_Column_List"/>
+        FROM citms_notice i
+        WHERE i.notice_id = #{noticeId} AND i.is_deleted = 0
+    </select>
+
+    <insert id="insertNotice" parameterType="com.ruoyi.citms.domain.Notice" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO citms_notice
+        (notice_id, title, notice_type, content, remind_method, publisher_id, publish_time, status, is_deleted, dept_id, user_id, create_by, create_time, update_by, update_time)
+        VALUES
+        (#{noticeId}, #{title}, #{noticeType}, #{content}, #{remindMethod}, #{publisherId}, #{publishTime}, #{status}, 0, #{deptId}, #{userId}, #{createBy}, #{createTime}, #{updateBy}, #{updateTime})
+    </insert>
+
+    <update id="updateNotice" parameterType="com.ruoyi.citms.domain.Notice">
+        UPDATE citms_notice
+        <set>
+            <if test="title != null and title != ''">title = #{title},</if>
+            <if test="noticeType != null and noticeType != ''">notice_type = #{noticeType},</if>
+            <if test="content != null">content = #{content},</if>
+            <if test="remindMethod != null">remind_method = #{remindMethod},</if>
+            <if test="publishTime != null">publish_time = #{publishTime},</if>
+            <if test="status != null and status != ''">status = #{status},</if>
+            <if test="deptId != null">dept_id = #{deptId},</if>
+            <if test="userId != null">user_id = #{userId},</if>
+            update_by = #{updateBy},
+            update_time = #{updateTime}
+        </set>
+        WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <update id="deleteNoticeByIds" parameterType="Long[]">
+        UPDATE citms_notice
+        SET is_deleted = 1, update_time = NOW()
+        WHERE id IN
+        <foreach collection="array" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+</mapper>

@@ -12,6 +12,7 @@ const VIEW_MAP = {
   ConstructReport: () => import('@/views/construct/report.vue'),
   LandReport: () => import('@/views/land/report.vue'),
   TaxReport: () => import('@/views/tax/report.vue'),
+  NoticeReport: () => import('@/views/notice/report.vue'),
   Placeholder: () => import('@/views/placeholder/index.vue')
 }
 

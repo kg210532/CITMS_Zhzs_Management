@@ -1,0 +1,45 @@
+import request from '@/utils/request'
+import axios from 'axios'
+import { API_BASE } from '@/config/constants'
+
+const BASE = '/citms/notice'
+
+// 列表（分页 + 数据权限）
+export function listNotice(query) {
+  return request({ url: BASE + '/list', method: 'get', params: query })
+}
+
+// 详情
+export function getNotice(id) {
+  return request({ url: BASE + '/' + id, method: 'get' })
+}
+
+// 新增
+export function addNotice(data) {
+  return request({ url: BASE + '/add', method: 'post', data })
+}
+
+// 编辑
+export function editNotice(data) {
+  return request({ url: BASE + '/edit', method: 'post', data })
+}
+
+// 删除（逻辑删除，ids 逗号分隔）
+export function removeNotice(ids) {
+  return request({ url: BASE + '/remove', method: 'post', data: { ids } })
+}
+
+// 发布
+export function publishNotice(id) {
+  return request({ url: BASE + '/publish/' + id, method: 'post' })
+}
+
+// 撤回
+export function withdrawNotice(id) {
+  return request({ url: BASE + '/withdraw/' + id, method: 'post' })
+}
+
+// 导出（返回 blob）
+export function exportNotice(query) {
+  return request({ url: BASE + '/export', method: 'post', data: query, responseType: 'blob' })
+}

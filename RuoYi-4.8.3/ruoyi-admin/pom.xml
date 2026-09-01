@@ -53,6 +53,13 @@
             <artifactId>ruoyi-generator</artifactId>
         </dependency>
 
+        <!-- 富文本清洗（公告 content 白名单过滤，PRD 6.1.8；P0 决策已批准引入） -->
+        <dependency>
+            <groupId>org.jsoup</groupId>
+            <artifactId>jsoup</artifactId>
+            <version>1.18.1</version>
+        </dependency>
+
     </dependencies>
 
     <build>

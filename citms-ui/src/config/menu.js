@@ -56,7 +56,7 @@ const MENU_TREE = [
           { id: 2015, name: '土地数据中心', path: '/citms/datacenter/land', icon: 'MapLocation', type: 'C', perms: 'citms:dc:land' }
         ]
       },
-      { id: 2016, name: '通知公告', path: '/citms/notice', icon: 'Bell', type: 'C', perms: 'citms:notice:list' },
+      { id: 2016, name: '通知公告', path: '/citms/notice', icon: 'Bell', type: 'C', perms: 'citms:notice:list', view: 'NoticeReport' },
       {
         id: 2017,
         name: '数据统计',

@@ -199,6 +199,8 @@ CREATE TABLE citms_notice (
   content         LONGTEXT     NOT NULL COMMENT '公告详情(富文本,后端Jsoup白名单清洗)',
   remind_method   VARCHAR(64)  DEFAULT '' COMMENT '提醒方式(系统消息/邮件/短信,逗号分隔)',
   publisher_id    BIGINT       NOT NULL COMMENT '发布人ID',
+  dept_id         BIGINT       DEFAULT NULL COMMENT '数据权限:发布人部门ID',
+  user_id         BIGINT       DEFAULT NULL COMMENT '数据权限:发布人用户ID',
   publish_time    DATETIME     DEFAULT NULL COMMENT '发布时间',
   status          VARCHAR(32)  NOT NULL DEFAULT 'DRAFT' COMMENT '状态(字典:citms_notice_status)',
   is_deleted      TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '逻辑删除',
