@@ -144,6 +144,8 @@ CREATE TABLE citms_land_transfer (
   create_time         DATETIME     DEFAULT NULL COMMENT '创建时间',
   update_by           VARCHAR(64)  DEFAULT '' COMMENT '更新人',
   update_time         DATETIME     DEFAULT NULL COMMENT '更新时间',
+  dept_id             BIGINT       DEFAULT NULL COMMENT '数据权限:上报人部门ID',
+  user_id             BIGINT       DEFAULT NULL COMMENT '数据权限:上报人用户ID（与 reporter_id 取值一致）',
   PRIMARY KEY (id),
   UNIQUE KEY uk_land_no (plot_number),
   KEY idx_land_project (related_project),

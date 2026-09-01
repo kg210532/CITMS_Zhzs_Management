@@ -1,0 +1,123 @@
+package com.ruoyi.citms.controller;
+
+import java.util.List;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+import com.ruoyi.common.annotation.Log;
+import com.ruoyi.common.core.controller.BaseController;
+import com.ruoyi.common.core.domain.AjaxResult;
+import com.ruoyi.common.core.page.TableDataInfo;
+import com.ruoyi.common.core.text.Convert;
+import com.ruoyi.common.enums.BusinessType;
+import com.ruoyi.common.utils.ShiroUtils;
+import com.ruoyi.common.utils.poi.ExcelUtil;
+import com.ruoyi.citms.domain.LandTransfer;
+import com.ruoyi.citms.service.ILandTransferService;
+
+/**
+ * 土地出让 控制器（CITMS 业务模块，RESTful JSON，供 citms-ui 调用）
+ *
+ * <p>约定：
+ * <ul>
+ *   <li>所有写操作权限串统一为 {@code citms:land:report}（与 PRD 菜单 2005 权限一致）。</li>
+ *   <li>新增/编辑以表单（application/x-www-form-urlencoded）绑定实体，故不使用 @RequestBody。</li>
+ *   <li>导出/模板下载直接写 HttpServletResponse；导入走 MultipartFile。</li>
+ * </ul>
+ *
+ * @author CITMS
+ */
+@RestController
+@RequestMapping("/citms/land")
+public class LandTransferController extends BaseController
+{
+    @Autowired
+    private ILandTransferService landTransferService;
+
+    /** 列表（分页 + 数据权限） */
+    @RequiresPermissions("citms:land:list")
+    @GetMapping("/list")
+    public TableDataInfo list(LandTransfer landTransfer)
+    {
+        startPage();
+        List<LandTransfer> list = landTransferService.selectLandTransferList(landTransfer);
+        return getDataTable(list);
+    }
+
+    /** 详情 */
+    @RequiresPermissions("citms:land:list")
+    @GetMapping("/{id}")
+    public AjaxResult getInfo(@PathVariable("id") Long id)
+    {
+        return AjaxResult.success(landTransferService.selectLandTransferById(id));
+    }
+
+    /** 新增 */
+    @RequiresPermissions("citms:land:report")
+    @Log(title = "土地出让", businessType = BusinessType.INSERT)
+    @PostMapping("/add")
+    public AjaxResult add(LandTransfer landTransfer)
+    {
+        return toAjax(landTransferService.insertLandTransfer(landTransfer));
+    }
+
+    /** 编辑 */
+    @RequiresPermissions("citms:land:report")
+    @Log(title = "土地出让", businessType = BusinessType.UPDATE)
+    @PostMapping("/edit")
+    public AjaxResult edit(LandTransfer landTransfer)
+    {
+        return toAjax(landTransferService.updateLandTransfer(landTransfer));
+    }
+
+    /** 删除（逻辑删除） */
+    @RequiresPermissions("citms:land:report")
+    @Log(title = "土地出让", businessType = BusinessType.DELETE)
+    @PostMapping("/remove")
+    public AjaxResult remove(@RequestParam("ids") String ids)
+    {
+        return toAjax(landTransferService.deleteLandTransferByIds(ids));
+    }
+
+    /** 导出 */
+    @RequiresPermissions("citms:land:report")
+    @Log(title = "土地出让", businessType = BusinessType.EXPORT)
+    @PostMapping("/export")
+    public void export(HttpServletResponse response, LandTransfer landTransfer)
+    {
+        List<LandTransfer> list = landTransferService.selectLandTransferList(landTransfer);
+        ExcelUtil<LandTransfer> util = new ExcelUtil<LandTransfer>(LandTransfer.class);
+        util.exportExcel(response, list, "土地出让");
+    }
+
+    /** 导入 */
+    @RequiresPermissions("citms:land:report")
+    @Log(title = "土地出让", businessType = BusinessType.IMPORT)
+    @PostMapping("/importData")
+    public AjaxResult importData(@RequestParam("file") MultipartFile file,
+            @RequestParam(value = "updateSupport", defaultValue = "false") boolean updateSupport) throws Exception
+    {
+        ExcelUtil<LandTransfer> util = new ExcelUtil<LandTransfer>(LandTransfer.class);
+        List<LandTransfer> landTransferList = util.importExcel(file.getInputStream());
+        String message = landTransferService.importLandTransfer(landTransferList, updateSupport, ShiroUtils.getLoginName());
+        return AjaxResult.success(message);
+    }
+
+    /** 下载导入模板 */
+    @RequiresPermissions("citms:land:report")
+    @GetMapping("/importTemplate")
+    public void importTemplate(HttpServletResponse response)
+    {
+        ExcelUtil<LandTransfer> util = new ExcelUtil<LandTransfer>(LandTransfer.class);
+        util.importTemplateExcel(response, "土地出让");
+    }
+}

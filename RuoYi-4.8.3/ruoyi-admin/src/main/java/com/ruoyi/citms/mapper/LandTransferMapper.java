@@ -1,0 +1,33 @@
+package com.ruoyi.citms.mapper;
+
+import java.util.List;
+import com.ruoyi.citms.domain.LandTransfer;
+
+/**
+ * 土地出让 Mapper 接口（CITMS 业务模块）
+ *
+ * @author CITMS
+ */
+public interface LandTransferMapper
+{
+    /** 按主键查询 */
+    public LandTransfer selectLandTransferById(Long id);
+
+    /** 按地块编号查询（导入去重用） */
+    public LandTransfer selectLandTransferByPlotNumber(String plotNumber);
+
+    /** 分页列表（带数据权限 ${params.dataScope}） */
+    public List<LandTransfer> selectLandTransferList(LandTransfer landTransfer);
+
+    /** 新增 */
+    public int insertLandTransfer(LandTransfer landTransfer);
+
+    /** 更新（仅业务字段，保留上报人/编号/创建信息） */
+    public int updateLandTransfer(LandTransfer landTransfer);
+
+    /** 逻辑删除（按主键数组） */
+    public int deleteLandTransferByIds(String[] ids);
+
+    /** 按前缀取最大地块编号（自动编号用） */
+    public String selectMaxPlotNumberByPrefix(String prefix);
+}

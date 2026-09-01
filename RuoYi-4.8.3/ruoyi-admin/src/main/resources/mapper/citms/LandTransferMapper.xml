@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.citms.mapper.LandTransferMapper">
+
+    <resultMap type="com.ruoyi.citms.domain.LandTransfer" id="LandTransferResult">
+        <id     column="id"                  property="id"/>
+        <result column="land_id"              property="landId"/>
+        <result column="plot_name"            property="plotName"/>
+        <result column="plot_number"          property="plotNumber"/>
+        <result column="related_project"      property="relatedProject"/>
+        <result column="land_nature"          property="landNature"/>
+        <result column="supply_method"        property="supplyMethod"/>
+        <result column="land_location"        property="landLocation"/>
+        <result column="land_area"            property="landArea"/>
+        <result column="transferee"           property="transferee"/>
+        <result column="expected_transferee"  property="expectedTransferee"/>
+        <result column="transaction_price"    property="transactionPrice"/>
+        <result column="paid_amount"          property="paidAmount"/>
+        <result column="transfer_status"      property="transferStatus"/>
+        <result column="payment_status"       property="paymentStatus"/>
+        <result column="prev_status"          property="prevStatus"/>
+        <result column="reporter_id"          property="reporterId"/>
+        <result column="dept_id"              property="deptId"/>
+        <result column="user_id"              property="userId"/>
+        <result column="report_time"          property="reportTime"/>
+        <result column="audit_status"         property="auditStatus"/>
+        <result column="is_archived"          property="isArchived"/>
+        <result column="is_deleted"           property="isDeleted"/>
+        <result column="create_by"            property="createBy"/>
+        <result column="create_time"          property="createTime"/>
+        <result column="update_by"            property="updateBy"/>
+        <result column="update_time"          property="updateTime"/>
+    </resultMap>
+
+    <sql id="selectLandTransferVo">
+        select id, land_id, plot_name, plot_number, related_project,
+               land_nature, supply_method, land_location, land_area, transferee,
+               expected_transferee, transaction_price, paid_amount,
+               transfer_status, payment_status, prev_status, reporter_id,
+               dept_id, user_id, report_time, audit_status, is_archived, is_deleted,
+               create_by, create_time, update_by, update_time
+        from citms_land_transfer i
+    </sql>
+
+    <select id="selectLandTransferById" parameterType="Long" resultMap="LandTransferResult">
+        <include refid="selectLandTransferVo"/>
+        where i.id = #{id} and i.is_deleted = 0
+    </select>
+
+    <select id="selectLandTransferByPlotNumber" parameterType="String" resultMap="LandTransferResult">
+        <include refid="selectLandTransferVo"/>
+        where i.plot_number = #{plotNumber} and i.is_deleted = 0
+    </select>
+
+    <select id="selectLandTransferList" parameterType="com.ruoyi.citms.domain.LandTransfer" resultMap="LandTransferResult">
+        <include refid="selectLandTransferVo"/>
+        <where>
+            i.is_deleted = 0
+            <if test="plotName != null and plotName != ''">
+                AND i.plot_name like concat('%', #{plotName}, '%')
+            </if>
+            <if test="plotNumber != null and plotNumber != ''">
+                AND i.plot_number like concat('%', #{plotNumber}, '%')
+            </if>
+            <if test="transferee != null and transferee != ''">
+                AND i.transferee like concat('%', #{transferee}, '%')
+            </if>
+            <if test="landNature != null and landNature != ''">
+                AND i.land_nature = #{landNature}
+            </if>
+            <if test="supplyMethod != null and supplyMethod != ''">
+                AND i.supply_method = #{supplyMethod}
+            </if>
+            <if test="transferStatus != null and transferStatus != ''">
+                AND i.transfer_status = #{transferStatus}
+            </if>
+            <if test="paymentStatus != null and paymentStatus != ''">
+                AND i.payment_status = #{paymentStatus}
+            </if>
+            <if test="auditStatus != null and auditStatus != ''">
+                AND i.audit_status = #{auditStatus}
+            </if>
+            ${params.dataScope}
+        </where>
+        order by i.id desc
+    </select>
+
+    <insert id="insertLandTransfer" parameterType="com.ruoyi.citms.domain.LandTransfer" useGeneratedKeys="true" keyProperty="id">
+        insert into citms_land_transfer
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="landId != null and landId != ''">land_id,</if>
+            <if test="plotName != null and plotName != ''">plot_name,</if>
+            <if test="plotNumber != null and plotNumber != ''">plot_number,</if>
+            <if test="relatedProject != null">related_project,</if>
+            <if test="landNature != null and landNature != ''">land_nature,</if>
+            <if test="supplyMethod != null and supplyMethod != ''">supply_method,</if>
+            <if test="landLocation != null and landLocation != ''">land_location,</if>
+            <if test="landArea != null">land_area,</if>
+            <if test="transferee != null and transferee != ''">transferee,</if>
+            <if test="expectedTransferee != null and expectedTransferee != ''">expected_transferee,</if>
+            <if test="transactionPrice != null">transaction_price,</if>
+            <if test="paidAmount != null">paid_amount,</if>
+            <if test="transferStatus != null and transferStatus != ''">transfer_status,</if>
+            <if test="paymentStatus != null and paymentStatus != ''">payment_status,</if>
+            <if test="prevStatus != null">prev_status,</if>
+            <if test="reporterId != null">reporter_id,</if>
+            <if test="deptId != null">dept_id,</if>
+            <if test="userId != null">user_id,</if>
+            <if test="reportTime != null">report_time,</if>
+            <if test="auditStatus != null and auditStatus != ''">audit_status,</if>
+            <if test="isArchived != null">is_archived,</if>
+            <if test="isDeleted != null">is_deleted,</if>
+            <if test="createBy != null and createBy != ''">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateBy != null and updateBy != ''">update_by,</if>
+            <if test="updateTime != null">update_time,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="landId != null and landId != ''">#{landId},</if>
+            <if test="plotName != null and plotName != ''">#{plotName},</if>
+            <if test="plotNumber != null and plotNumber != ''">#{plotNumber},</if>
+            <if test="relatedProject != null">#{relatedProject},</if>
+            <if test="landNature != null and landNature != ''">#{landNature},</if>
+            <if test="supplyMethod != null and supplyMethod != ''">#{supplyMethod},</if>
+            <if test="landLocation != null and landLocation != ''">#{landLocation},</if>
+            <if test="landArea != null">#{landArea},</if>
+            <if test="transferee != null and transferee != ''">#{transferee},</if>
+            <if test="expectedTransferee != null and expectedTransferee != ''">#{expectedTransferee},</if>
+            <if test="transactionPrice != null">#{transactionPrice},</if>
+            <if test="paidAmount != null">#{paidAmount},</if>
+            <if test="transferStatus != null and transferStatus != ''">#{transferStatus},</if>
+            <if test="paymentStatus != null and paymentStatus != ''">#{paymentStatus},</if>
+            <if test="prevStatus != null">#{prevStatus},</if>
+            <if test="reporterId != null">#{reporterId},</if>
+            <if test="deptId != null">#{deptId},</if>
+            <if test="userId != null">#{userId},</if>
+            <if test="reportTime != null">#{reportTime},</if>
+            <if test="auditStatus != null and auditStatus != ''">#{auditStatus},</if>
+            <if test="isArchived != null">#{isArchived},</if>
+            <if test="isDeleted != null">#{isDeleted},</if>
+            <if test="createBy != null and createBy != ''">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null and updateBy != ''">#{updateBy},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+        </trim>
+    </insert>
+
+    <update id="updateLandTransfer" parameterType="com.ruoyi.citms.domain.LandTransfer">
+        update citms_land_transfer
+        <set>
+            <if test="landId != null and landId != ''">land_id = #{landId},</if>
+            <if test="plotName != null and plotName != ''">plot_name = #{plotName},</if>
+            <if test="plotNumber != null and plotNumber != ''">plot_number = #{plotNumber},</if>
+            <if test="relatedProject != null">related_project = #{relatedProject},</if>
+            <if test="landNature != null and landNature != ''">land_nature = #{landNature},</if>
+            <if test="supplyMethod != null and supplyMethod != ''">supply_method = #{supplyMethod},</if>
+            <if test="landLocation != null and landLocation != ''">land_location = #{landLocation},</if>
+            <if test="landArea != null">land_area = #{landArea},</if>
+            <if test="transferee != null and transferee != ''">transferee = #{transferee},</if>
+            <if test="expectedTransferee != null and expectedTransferee != ''">expected_transferee = #{expectedTransferee},</if>
+            <if test="transactionPrice != null">transaction_price = #{transactionPrice},</if>
+            <if test="paidAmount != null">paid_amount = #{paidAmount},</if>
+            <if test="transferStatus != null and transferStatus != ''">transfer_status = #{transferStatus},</if>
+            <if test="paymentStatus != null and paymentStatus != ''">payment_status = #{paymentStatus},</if>
+            <if test="prevStatus != null">prev_status = #{prevStatus},</if>
+            <if test="reportTime != null">report_time = #{reportTime},</if>
+            <if test="auditStatus != null and auditStatus != ''">audit_status = #{auditStatus},</if>
+            <if test="isArchived != null">is_archived = #{isArchived},</if>
+            <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
+            update_time = sysdate()
+        </set>
+        where id = #{id}
+    </update>
+
+    <update id="deleteLandTransferByIds" parameterType="String">
+        update citms_land_transfer set is_deleted = 1
+        where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+    <select id="selectMaxPlotNumberByPrefix" parameterType="String" resultType="String">
+        select max(plot_number) from citms_land_transfer
+        where plot_number like concat(#{prefix}, '%')
+    </select>
+
+</mapper>
