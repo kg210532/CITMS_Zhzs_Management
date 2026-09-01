@@ -40,31 +40,28 @@ VALUES
 (14, '部门领导',     'citms_leader',   5, '4', '0', '0', 'system', NOW(), '本部门及下级'),
 (15, '普通查看员',   'citms_viewer',   6, '3', '0', '0', 'system', NOW(), '本部门只读');
 
--- ---------- 三、演示用户（密码 admin123，复用 admin 哈希）----------
+-- ---------- 三、演示用户（密码统一 admin123；哈希 = MD5(loginName + password + salt)）----------
+-- ⚠️ RuoYi 4.8.3 的 SysPasswordService.encryptPassword(loginName, password, salt)
+--    = Md5Utils.hash(loginName + password + salt)，即单轮 MD5 且把 loginName 拼进哈希。
+--    因此每个用户必须各自计算 MD5(loginName + 'admin123' + '111111')，不能复制 admin 的哈希。
 DELETE FROM sys_user WHERE user_id >= 100 AND user_id < 200;
 INSERT INTO sys_user(user_id, dept_id, login_name, user_name, user_type, email, phonenumber, sex, avatar, password, salt, status, del_flag, create_by, create_time, remark)
-SELECT 100, 200, 'admin_citms', '系统管理员', '00', '', '', '0', '', u.password, u.salt, '0', '0', 'system', NOW(), 'CITMS系统管理员'
-FROM sys_user u WHERE u.login_name='admin' LIMIT 1;
+SELECT 100, 200, 'admin_citms', '系统管理员', '00', '', '', '0', '', MD5(CONCAT('admin_citms','admin123','111111')), '111111', '0', '0', 'system', NOW(), 'CITMS系统管理员';
 
 INSERT INTO sys_user(user_id, dept_id, login_name, user_name, user_type, email, phonenumber, sex, avatar, password, salt, status, del_flag, create_by, create_time, remark)
-SELECT 101, 2031, 'reporter1', '信息上报员', '00', '', '', '0', '', u.password, u.salt, '0', '0', 'system', NOW(), '招商一科上报员'
-FROM sys_user u WHERE u.login_name='admin' LIMIT 1;
+SELECT 101, 2031, 'reporter1', '信息上报员', '00', '', '', '0', '', MD5(CONCAT('reporter1','admin123','111111')), '111111', '0', '0', 'system', NOW(), '招商一科上报员';
 
 INSERT INTO sys_user(user_id, dept_id, login_name, user_name, user_type, email, phonenumber, sex, avatar, password, salt, status, del_flag, create_by, create_time, remark)
-SELECT 102, 200, 'auditor1', '审核专员', '00', '', '', '0', '', u.password, u.salt, '0', '0', 'system', NOW(), '审核专员'
-FROM sys_user u WHERE u.login_name='admin' LIMIT 1;
+SELECT 102, 200, 'auditor1', '审核专员', '00', '', '', '0', '', MD5(CONCAT('auditor1','admin123','111111')), '111111', '0', '0', 'system', NOW(), '审核专员';
 
 INSERT INTO sys_user(user_id, dept_id, login_name, user_name, user_type, email, phonenumber, sex, avatar, password, salt, status, del_flag, create_by, create_time, remark)
-SELECT 103, 200, 'analyst1', '数据分析员', '00', '', '', '0', '', u.password, u.salt, '0', '0', 'system', NOW(), '数据分析员'
-FROM sys_user u WHERE u.login_name='admin' LIMIT 1;
+SELECT 103, 200, 'analyst1', '数据分析员', '00', '', '', '0', '', MD5(CONCAT('analyst1','admin123','111111')), '111111', '0', '0', 'system', NOW(), '数据分析员';
 
 INSERT INTO sys_user(user_id, dept_id, login_name, user_name, user_type, email, phonenumber, sex, avatar, password, salt, status, del_flag, create_by, create_time, remark)
-SELECT 104, 203, 'leader1', '部门领导', '00', '', '', '0', '', u.password, u.salt, '0', '0', 'system', NOW(), '投促部领导'
-FROM sys_user u WHERE u.login_name='admin' LIMIT 1;
+SELECT 104, 203, 'leader1', '部门领导', '00', '', '', '0', '', MD5(CONCAT('leader1','admin123','111111')), '111111', '0', '0', 'system', NOW(), '投促部领导';
 
 INSERT INTO sys_user(user_id, dept_id, login_name, user_name, user_type, email, phonenumber, sex, avatar, password, salt, status, del_flag, create_by, create_time, remark)
-SELECT 105, 201, 'viewer1', '普通查看员', '00', '', '', '0', '', u.password, u.salt, '0', '0', 'system', NOW(), '税务局查看员'
-FROM sys_user u WHERE u.login_name='admin' LIMIT 1;
+SELECT 105, 201, 'viewer1', '普通查看员', '00', '', '', '0', '', MD5(CONCAT('viewer1','admin123','111111')), '111111', '0', '0', 'system', NOW(), '税务局查看员';
 
 -- ---------- 四、业务菜单树（ID 从 2000 起，url/perms 为 P2 前端占位）----------
 DELETE FROM sys_menu WHERE menu_id >= 2000;
