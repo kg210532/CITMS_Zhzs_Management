@@ -14,6 +14,8 @@
 | P1 | 2026-09-01 | 数据库设计与建库 | ✅ 已完成 |
 | P2 | 2026-09-01 | 前端脚手架与系统基础 | ✅ 已完成 |
 | P3 | 2026-09-01 | 招商模块端到端切片（CRUD+数据权限+导入导出） | ✅ 已完成 |
+| P3-建设 | 2026-09-01 | 建设模块端到端切片（CRUD+数据权限+导入导出） | ✅ 已完成 |
+| P3-土地 | 2026-09-01 | 土地出让模块端到端切片（CRUD+数据权限+导入导出） | ✅ 已完成 |
 
 ---
 
@@ -167,3 +169,72 @@
 - **约束守住**：仅新增 `com.ruoyi.citms` 包与 `citms_` 表列；未改若依原生表/框架/`quartz`；未新建 Maven 模块；列表均经 PageHelper；依赖仅原规划。
 - **版本留痕**：本地提交 + 标签 `v0.3-P3-invest`（按约定**暂不推送**，待用户验收后指示再 push 私有库）。
 - **下一步**：以本切片为模板，复制实现 建设/土地/税务/审核/公告 模块（P3-1…P3-n），再进入"数据统计"模块（图表汇报）与全局数据权限联调。
+
+---
+
+## P3-建设阶段 · 建设模块端到端切片
+
+### 完成事项
+
+- **数据权限前置**：`sql/p3_03_construction_datascope_cols.sql` 为 `citms_construction_project` 增加 `dept_id`/`user_id` 两列（幂等，经 `information_schema` 判断），回填 20 行种子数据（dept_id 取上报人部门、user_id=reporter_id）；同步补 `sql/p1_01_schema.sql` 建表语句，保证可重复构建。
+- **后端 6 文件**（包 `com.ruoyi.citms`，纯新增、零改若依原生代码/表），完全复用招商切片模板：
+  - `domain/ConstructionProject.java`：全字段实体（继承 BaseEntity，手动 getter/setter，金额 `BigDecimal`，`isCompleted` 用 `Integer`，`dept_id`/`user_id` 数据权限列，`@Excel` 标注可导出字段，编号前缀 `JS`）。
+  - `mapper/ConstructionProjectMapper.java` + `resources/mapper/citms/ConstructionProjectMapper.xml`：列表（带 `from ... i` 别名 + `${params.dataScope}` 数据权限片段）、详情、插入（仅业务字段）、更新（保留上报人/编号/创建信息）、逻辑删除（`is_deleted=1`）、按前缀取最大编号（`like concat(#{prefix},'%')`）。
+  - `service/IConstructionProjectService.java` + `impl/ConstructionProjectServiceImpl.java`：`@DataScope(deptAlias="i",userAlias="i")` 列表；插入自动填充 上报人/部门/用户/编号(`JS`+yyyyMMdd+4位序号)/状态(`IN_PROGRESS`)/审核(`DRAFT`)/时间；更新采用**存量合并**（仅覆盖入参非空字段）；导入按编号去重。
+  - `controller/ConstructionProjectController.java`：`/citms/construct/{list,/{id},add,edit,remove,export,importData,importTemplate}`，表单绑定（无 @RequestBody），写操作 `@RequiresPermissions("citms:construct:report")`，读操作 `@RequiresPermissions("citms:construct:list")`。
+- **权限读/写分离**：`sql/p3_04_construction_permissions.sql` 将菜单 2004 权限改为 `citms:construct:list`（授予全部 citms 角色 + admin），新增按钮 2102 权限 `citms:construct:report`（仅授予 reporter/leader/admin_citms/admin）。
+- **前端 3 件套**：`api/construct.js`（8 个接口）、`views/construct/report.vue`（搜索/表格/字典渲染/分页/增改对话框/导入导出）、`router/index.js` 与 `config/menu.js` 接线（菜单 2004 → 视图 `ConstructReport`）；字典 `citms_con_status`/`citms_audit_status`/`citms_input_unit` 已播种（见 `p1_02_dict.sql`）。
+- **端到端验证（E2E）**：临时以 `-Dshiro.user.captchaEnabled=false` 启动后端（纯 JVM 参数、不改文件），用脚本 `e2e_construct_test.py` 驱动 6 角色登录→列表→新增→编辑→导出→删除全流程，并核验数据权限隔离与**只读角色越权新增被拒**，验证通过后恢复验证码开启、确认未授权访问 `/citms/construct/list` 回到 302。
+- **提交留痕**：本地提交 `4d173bc` + 标签 `v0.3-P3-construct`（按约定暂不推送）。
+
+### 遇到的问题与解决方案
+
+| 问题 | 原因 | 解决方案 |
+|------|------|----------|
+| 复用招商模板后后端启动落到随机端口 54475 | jar 内 `config/application.properties` 配 `server.port=8080`，但某次启动未显式指定端口、且 8080 当时被旧实例占用，Spring 退而求其次分配随机端口，导致 E2E 脚本（固定打 8080）连不上、整条验证链卡在"起服务" | 启动命令一律显式带 `--server.port=8080`（命令行参数优先级最高，覆盖一切配置）；后续所有后端启动统一此写法。 |
+| 编辑接口报 `Column 'project_xxx' cannot be null` | 与招商同一根因：update mapper 更新全部列，仅传部分字段时其余列被置空触发 NOT NULL 约束 | 复用招商的 service 存量合并写法（`BeanUtils.copyProperties` + 忽略 null 属性名），本次 E2E 编辑单字段已验证其他列保持。 |
+| 登录报 `rememberMe` 空指针 | `SysLoginController.ajaxLogin` 的 `Boolean rememberMe` 未传时为 null 自动拆箱 NPE | E2E 登录表单补 `rememberMe=false`（真实前端登录页本就带该字段）。 |
+| 后端 E2E 受图形验证码阻挡 / 只读角色新增被拦截后如何判定 | `CaptchaValidateFilter` 校验算术码；写操作 `@RequiresPermissions` 缺权限返回"您没有数据的权限" | 临时 `-Dshiro.user.captchaEnabled=false` 关闭验证码做自动化；越权用例直接断言返回非 0 码或 500 提示，验证只读角色确无 `citms:construct:report`。 |
+
+### 结论 / 产出
+
+- **建设模块跑通**：增删改查 + 分页 + 数据权限 + Excel 导入导出 全链路可用；新增自动生成 `JS20260901xxxx` 编号与 `IN_PROGRESS/DRAFT` 初始状态。
+- **数据权限合规（E2E 实测）**：reporter1(仅本人) 初始可见 4 行、leader1(本部门及下级) 4 行、viewer1(本部门) 0 行（可正常打开空列表）、auditor/analyst/admin_citms(全部) 各 20 行；reporter1 新增后各角色可见行数增量符合预期（reporter+1/leader+1/viewer+0/全部+1），删除后回到基线；viewer1 越权新增被正确拒绝。
+- **RBAC 修正**：读/写权限拆分，只读角色可查看本部门/全部数据但无法写入，写权限仅授予数据录入与管理人员。
+- **约束守住**：仅新增 `com.ruoyi.citms` 包与 `citms_` 表列；未改若依原生表/框架；列表均经 PageHelper；依赖仅原规划。
+- **版本留痕**：本地提交 `4d173bc` + 标签 `v0.3-P3-construct`（按约定**暂不推送**，待用户验收后指示再 push 私有库）。
+- **下一步**：以招商/建设切片为模板，复制实现 土地/税务/审核/公告 模块（注意税务表 `citms_tax_data` 有 `uk_tax_triple` 唯一约束、导入按三元组去重），再进入"数据统计"模块（图表汇报）与全局数据权限联调。
+
+---
+
+## P3-土地阶段 · 土地出让模块端到端切片
+
+### 完成事项
+
+- **数据权限前置**：`sql/p3_05_land_datascope_cols.sql` 为 `citms_land_transfer` 增加 `dept_id`/`user_id` 两列（幂等，经 `information_schema` 判断），回填 20 行演示数据（`user_id=reporter_id`、`dept_id` 取自上报人部门）；同步补 `sql/p1_01_schema.sql` 建表语句。
+- **后端 6 文件**（包 `com.ruoyi.citms`，纯新增、零改若依原生代码/表），复用招商/建设模板：
+  - `domain/LandTransfer.java`：全字段实体（编号 `plot_number` 前缀 `TD`；出让状态 `transfer_status`/付款状态 `payment_status`/地块性质 `land_nature`/供地方式 `supply_method` 四字典；`dept_id`/`user_id` 数据权限列）。
+  - `mapper/LandTransferMapper.java` + `resources/mapper/citms/LandTransferMapper.xml`（**注意：XML 必须放 `src/main/resources/mapper/citms/`，勿放 `src/main/java/...`，否则 Maven 不复制到 target/classes，MyBatis 报 Invalid bound statement**）：列表（带 `from ... i` 别名 + `${params.dataScope}`）、详情、插入（仅业务字段）、更新（保留上报人/编号/创建信息）、逻辑删除、`selectMaxPlotNumberByPrefix`。
+  - `service/ILandTransferService.java` + `impl/LandTransferServiceImpl.java`：`@DataScope(deptAlias="i",userAlias="i")`；插入自动填充 上报人/部门/用户/`plot_number`(`TD`+yyyyMMdd+4位序号)/`land_nature`(默认 INDUSTRIAL)/`supply_method`(默认 LISTING)/`transfer_status`(默认 LISTING)/`payment_status`(默认 UNPAID)/`audit_status`(默认 DRAFT)/时间；更新采用存量合并；导入按 `plot_number` 去重。
+  - `controller/LandTransferController.java`：`/citms/land/{list,/{id},add,edit,remove,export,importData,importTemplate}`，写操作 `@RequiresPermissions("citms:land:report")`，读操作 `@RequiresPermissions("citms:land:list")`。
+- **权限读/写分离**：`sql/p3_06_land_permissions.sql` 将菜单 2005 权限改为 `citms:land:list`（授予全部 citms 角色 + admin），新增按钮 2103 权限 `citms:land:report`（仅授予 reporter/leader/admin_citms/admin）。
+- **前端 3 件套**：`api/land.js`、`views/land/report.vue`（搜索/表格/字典渲染/分页/增改对话框/导入导出）、`router/index.js` 与 `config/menu.js` 接线（菜单 2005 → 视图 `LandReport`，字典 `citms_land_nature`/`citms_supply_method`/`citms_land_transfer_status`/`citms_payment_status`/`citms_audit_status` 均已播种）。
+- **端到端验证（E2E）**：临时 `-Dshiro.user.captchaEnabled=false` 启动后端，脚本 `e2e_land_test.py` 驱动 6 角色登录→列表→新增→编辑→导出→删除全流程，核验数据权限隔离与只读角色越权新增被拒；通过后恢复验证码开启、确认未授权访问 `/citms/land/list` 回到 302。
+- **提交留痕**：本地提交 `0cdbe9e` + 标签 `v0.3-P3-land`（按约定暂不推送）。
+
+### 遇到的问题与解决方案
+
+| 问题 | 原因 | 解决方案 |
+|------|------|----------|
+| E2E 报 `Invalid bound statement (not found): ...LandTransferMapper.selectMaxPlotNumberByPrefix`，且所有列表返回 `total=None` | **Mapper XML 错放到 `src/main/java/com/ruoyi/citms/resources/mapper/`**，Maven 默认不把 `src/main/java` 下的 `.xml` 复制到 `target/classes`，MyBatis 完全没加载到该 Mapper 的任何语句 | 将 XML 移至正确位置 `src/main/resources/mapper/citms/LandTransferMapper.xml`（与建设模块一致），重新 `mvn package`，确认 `target/classes/mapper/citms/LandTransferMapper.xml` 存在后 E2E 全绿。**教训：本项目的 Mapper XML 一律放 `src/main/resources/mapper/` 下。** |
+| 编辑接口报 `Column ... cannot be null` | update mapper 更新全部列，部分字段置空触发 NOT NULL | 复用存量合并（`BeanUtils.copyProperties` + 忽略 null 属性名），本次 E2E 编辑单字段已验证其他列保持。 |
+| 登录报 `rememberMe` 空指针 | `SysLoginController.ajaxLogin` 的 `Boolean rememberMe` 未传为 null 自动拆箱 NPE | E2E 登录表单补 `rememberMe=false`。 |
+| 后端启动落到随机端口 | jar 内 `server.port=8080` 未生效 | 启动命令显式带 `--server.port=8080`。 |
+
+### 结论 / 产出
+
+- **土地出让模块跑通**：增删改查 + 分页 + 数据权限 + Excel 导入导出 全链路可用；新增自动生成 `TD20260901xxxx` 编号与 `LISTING/UNPAID/DRAFT` 初始状态。
+- **数据权限合规（E2E 实测）**：reporter1(仅本人)=4、leader1(本部门及下级)=4、viewer1(本部门)=0（可正常打开空列表）、auditor/analyst/admin_citms(全部)=20；reporter1 新增后增量 reporter+1/leader+1/viewer+0/全部+1，删除后回到基线；viewer1 越权新增被正确拒绝。
+- **RBAC 修正**：读/写权限拆分，只读角色可查看本部门/全部数据但无法写入。
+- **约束守住**：仅新增 `com.ruoyi.citms` 包与 `citms_` 表列；未改若依原生表/框架。
+- **下一步**：复制实现 税务/审核/公告 模块（税务表 `citms_tax_data` 有 `uk_tax_triple` 唯一约束，导入按三元组去重）。

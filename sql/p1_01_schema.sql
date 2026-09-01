@@ -179,6 +179,8 @@ CREATE TABLE citms_tax_data (
   update_by         VARCHAR(64)  DEFAULT '' COMMENT '更新人',
   update_time       DATETIME     DEFAULT NULL COMMENT '更新时间',
   PRIMARY KEY (id),
+  dept_id             BIGINT       DEFAULT NULL COMMENT '数据权限:上报人部门ID',
+  user_id             BIGINT       DEFAULT NULL COMMENT '数据权限:上报人用户ID（与 reporter_id 取值一致）',
   UNIQUE KEY uk_tax_triple (tax_id_number, tax_period, tax_type) COMMENT 'D-05 三元组唯一',
   KEY idx_tax_enterprise (enterprise_id),
   KEY idx_tax_period (tax_period),

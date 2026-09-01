@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.citms.mapper.TaxDataMapper">
+
+    <resultMap type="com.ruoyi.citms.domain.TaxData" id="TaxDataResult">
+        <id     column="id"                  property="id"/>
+        <result column="tax_id"              property="taxId"/>
+        <result column="enterprise_id"        property="enterpriseId"/>
+        <result column="enterprise_name"      property="enterpriseName"/>
+        <result column="tax_id_number"        property="taxIdNumber"/>
+        <result column="tax_period"           property="taxPeriod"/>
+        <result column="tax_type"             property="taxType"/>
+        <result column="tax_amount"           property="taxAmount"/>
+        <result column="district_amount"      property="districtAmount"/>
+        <result column="tax_year"             property="taxYear"/>
+        <result column="tax_month"            property="taxMonth"/>
+        <result column="reporter_id"          property="reporterId"/>
+        <result column="dept_id"              property="deptId"/>
+        <result column="user_id"              property="userId"/>
+        <result column="report_time"          property="reportTime"/>
+        <result column="audit_status"         property="auditStatus"/>
+        <result column="is_archived"          property="isArchived"/>
+        <result column="is_deleted"           property="isDeleted"/>
+        <result column="create_by"            property="createBy"/>
+        <result column="create_time"          property="createTime"/>
+        <result column="update_by"            property="updateBy"/>
+        <result column="update_time"          property="updateTime"/>
+    </resultMap>
+
+    <sql id="selectTaxDataVo">
+        select id, tax_id, enterprise_id, enterprise_name, tax_id_number, tax_period, tax_type,
+               tax_amount, district_amount, tax_year, tax_month, reporter_id,
+               dept_id, user_id, report_time, audit_status, is_archived, is_deleted,
+               create_by, create_time, update_by, update_time
+        from citms_tax_data i
+    </sql>
+
+    <select id="selectTaxDataById" parameterType="Long" resultMap="TaxDataResult">
+        <include refid="selectTaxDataVo"/>
+        where i.id = #{id} and i.is_deleted = 0
+    </select>
+
+    <select id="selectTaxDataByTriple" resultMap="TaxDataResult">
+        <include refid="selectTaxDataVo"/>
+        where i.tax_id_number = #{taxIdNumber}
+          and i.tax_period = #{taxPeriod}
+          and i.tax_type = #{taxType}
+          and i.is_deleted = 0
+    </select>
+
+    <select id="selectTaxDataList" parameterType="com.ruoyi.citms.domain.TaxData" resultMap="TaxDataResult">
+        <include refid="selectTaxDataVo"/>
+        <where>
+            i.is_deleted = 0
+            <if test="enterpriseName != null and enterpriseName != ''">
+                AND i.enterprise_name like concat('%', #{enterpriseName}, '%')
+            </if>
+            <if test="taxIdNumber != null and taxIdNumber != ''">
+                AND i.tax_id_number like concat('%', #{taxIdNumber}, '%')
+            </if>
+            <if test="taxPeriod != null and taxPeriod != ''">
+                AND i.tax_period = #{taxPeriod}
+            </if>
+            <if test="taxType != null and taxType != ''">
+                AND i.tax_type = #{taxType}
+            </if>
+            <if test="auditStatus != null and auditStatus != ''">
+                AND i.audit_status = #{auditStatus}
+            </if>
+            ${params.dataScope}
+        </where>
+        order by i.id desc
+    </select>
+
+    <insert id="insertTaxData" parameterType="com.ruoyi.citms.domain.TaxData" useGeneratedKeys="true" keyProperty="id">
+        insert into citms_tax_data
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="taxId != null and taxId != ''">tax_id,</if>
+            <if test="enterpriseId != null">enterprise_id,</if>
+            <if test="enterpriseName != null and enterpriseName != ''">enterprise_name,</if>
+            <if test="taxIdNumber != null and taxIdNumber != ''">tax_id_number,</if>
+            <if test="taxPeriod != null and taxPeriod != ''">tax_period,</if>
+            <if test="taxType != null and taxType != ''">tax_type,</if>
+            <if test="taxAmount != null">tax_amount,</if>
+            <if test="districtAmount != null">district_amount,</if>
+            <if test="taxYear != null">tax_year,</if>
+            <if test="taxMonth != null">tax_month,</if>
+            <if test="reporterId != null">reporter_id,</if>
+            <if test="deptId != null">dept_id,</if>
+            <if test="userId != null">user_id,</if>
+            <if test="reportTime != null">report_time,</if>
+            <if test="auditStatus != null and auditStatus != ''">audit_status,</if>
+            <if test="isArchived != null">is_archived,</if>
+            <if test="isDeleted != null">is_deleted,</if>
+            <if test="createBy != null and createBy != ''">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateBy != null and updateBy != ''">update_by,</if>
+            <if test="updateTime != null">update_time,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="taxId != null and taxId != ''">#{taxId},</if>
+            <if test="enterpriseId != null">#{enterpriseId},</if>
+            <if test="enterpriseName != null and enterpriseName != ''">#{enterpriseName},</if>
+            <if test="taxIdNumber != null and taxIdNumber != ''">#{taxIdNumber},</if>
+            <if test="taxPeriod != null and taxPeriod != ''">#{taxPeriod},</if>
+            <if test="taxType != null and taxType != ''">#{taxType},</if>
+            <if test="taxAmount != null">#{taxAmount},</if>
+            <if test="districtAmount != null">#{districtAmount},</if>
+            <if test="taxYear != null">#{taxYear},</if>
+            <if test="taxMonth != null">#{taxMonth},</if>
+            <if test="reporterId != null">#{reporterId},</if>
+            <if test="deptId != null">#{deptId},</if>
+            <if test="userId != null">#{userId},</if>
+            <if test="reportTime != null">#{reportTime},</if>
+            <if test="auditStatus != null and auditStatus != ''">#{auditStatus},</if>
+            <if test="isArchived != null">#{isArchived},</if>
+            <if test="isDeleted != null">#{isDeleted},</if>
+            <if test="createBy != null and createBy != ''">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null and updateBy != ''">#{updateBy},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+        </trim>
+    </insert>
+
+    <update id="updateTaxData" parameterType="com.ruoyi.citms.domain.TaxData">
+        update citms_tax_data
+        <set>
+            <if test="taxId != null and taxId != ''">tax_id = #{taxId},</if>
+            <if test="enterpriseId != null">enterprise_id = #{enterpriseId},</if>
+            <if test="enterpriseName != null and enterpriseName != ''">enterprise_name = #{enterpriseName},</if>
+            <if test="taxIdNumber != null and taxIdNumber != ''">tax_id_number = #{taxIdNumber},</if>
+            <if test="taxPeriod != null and taxPeriod != ''">tax_period = #{taxPeriod},</if>
+            <if test="taxType != null and taxType != ''">tax_type = #{taxType},</if>
+            <if test="taxAmount != null">tax_amount = #{taxAmount},</if>
+            <if test="districtAmount != null">district_amount = #{districtAmount},</if>
+            <if test="taxYear != null">tax_year = #{taxYear},</if>
+            <if test="taxMonth != null">tax_month = #{taxMonth},</if>
+            <if test="reportTime != null">report_time = #{reportTime},</if>
+            <if test="auditStatus != null and auditStatus != ''">audit_status = #{auditStatus},</if>
+            <if test="isArchived != null">is_archived = #{isArchived},</if>
+            <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
+            update_time = sysdate()
+        </set>
+        where id = #{id}
+    </update>
+
+    <update id="deleteTaxDataByIds" parameterType="String">
+        update citms_tax_data set is_deleted = 1
+        where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+</mapper>
