@@ -1,0 +1,62 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import Login from '@/views/login/index.vue'
+import NotFound from '@/views/error/404.vue'
+import Layout from '@/layout/index.vue'
+import { flattenContentMenus } from '@/config/menu'
+import { isAuthenticated } from '@/utils/auth'
+
+// 视图组件映射：P2 阶段仅首页为真实看板，其余业务/管理页统一占位（后续阶段替换）
+const VIEW_MAP = {
+  Dashboard: () => import('@/views/dashboard/index.vue'),
+  Placeholder: () => import('@/views/placeholder/index.vue')
+}
+
+// 由菜单配置生成布局路由（所有内容页为 Layout 的子路由，绝对路径挂载）
+function buildLayoutRoute() {
+  const children = flattenContentMenus().map((m) => ({
+    path: m.path,
+    name: 'm' + m.id,
+    component: VIEW_MAP[m.view] || VIEW_MAP.Placeholder,
+    meta: { title: m.name, icon: m.icon, perms: m.perms }
+  }))
+  return {
+    path: '/',
+    component: Layout,
+    redirect: '/citms/home',
+    children
+  }
+}
+
+const routes = [
+  { path: '/login', component: Login, meta: { title: '登录', public: true } },
+  { path: '/404', component: NotFound, meta: { title: '404' } },
+  { path: '/:pathMatch(.*)*', redirect: '/404' }
+]
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes
+})
+
+let dynamicAdded = false
+export function addDynamicRoutes() {
+  if (dynamicAdded) return
+  router.addRoute(buildLayoutRoute())
+  dynamicAdded = true
+}
+
+router.beforeEach((to, from, next) => {
+  const authed = isAuthenticated()
+  if (to.path === '/login') {
+    if (authed) return next('/citms/home')
+    return next()
+  }
+  if (!authed) return next('/login')
+  if (!dynamicAdded) {
+    addDynamicRoutes()
+    return next({ ...to, replace: true })
+  }
+  next()
+})
+
+export default router

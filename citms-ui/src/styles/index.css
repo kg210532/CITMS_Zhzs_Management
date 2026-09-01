@@ -1,0 +1,80 @@
+:root {
+  /* 现代扁平 · 政务蓝主色体系 */
+  --c-primary: #2563eb;
+  --c-primary-hover: #1d4ed8;
+  --c-primary-soft: #eff4ff;
+  --c-bg: #f5f7fa;
+  --c-surface: #ffffff;
+  --c-border: #e5e7eb;
+  --c-text: #1f2937;
+  --c-text-secondary: #6b7280;
+  --c-sidebar-bg: #ffffff;
+  --c-sidebar-text: #374151;
+  --c-sidebar-active-bg: #eff4ff;
+  --c-sidebar-active-text: #2563eb;
+  --radius: 8px;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
+  --sidebar-width: 224px;
+  --sidebar-width-collapsed: 64px;
+  --navbar-height: 56px;
+}
+
+/* Element Plus 主色覆盖 */
+:root {
+  --el-color-primary: #2563eb;
+  --el-color-primary-light-3: #5b8def;
+  --el-color-primary-light-5: #92b4f4;
+  --el-color-primary-light-7: #c3d6fa;
+  --el-color-primary-light-8: #dbe6fc;
+  --el-color-primary-light-9: #eff4ff;
+  --el-color-primary-dark-2: #1d4ed8;
+  --el-border-radius-base: 8px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  background: var(--c-bg);
+  color: var(--c-text);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--c-primary);
+  text-decoration: none;
+}
+
+/* 通用卡片 */
+.citms-card {
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+/* 滚动条轻量化 */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}

@@ -12,7 +12,7 @@
 |------|------|----------|------|
 | P0 | 2026-08-31 | 环境校验与版本管理基线 | ✅ 已完成 |
 | P1 | 2026-09-01 | 数据库设计与建库 | ✅ 已完成 |
-| P2 | - | 前端脚手架与系统基础 | ⏳ 未开始 |
+| P2 | 2026-09-01 | 前端脚手架与系统基础 | ✅ 已完成 |
 
 ---
 
@@ -102,13 +102,29 @@
 
 ## P2 阶段 · 前端脚手架与系统基础
 
-### 状态：⏳ 未开始（规划要点占位）
+### 完成事项
 
-- **前端技术栈**：Vite + Vue3 + Element Plus + ECharts + Pinia + Vue Router + Axios；独立工程 `citms-ui`（端口 5173），Vite 代理 `/dev-api` → 8080 复用 Shiro Session Cookie 认证。
-- **后端**：在若依 `com.ruoyi.citms` 包下编写业务代码，**不改动框架内核**（遵守 P0 七条红线）。
-- **先落地系统基础模块**：
-  1. 身份切换器（顶栏角色下拉，替代登录环节，保留 RBAC 判定）——对应 P1 待办的 S5 多账号菜单差异验证。
-  2. 动态菜单渲染（按角色/权限拉取若依菜单）。
-  3. 字典标签组件（对接 `p1_02` 业务字典）。
+- **新建独立前端工程 `citms-ui/`**：Vite + Vue3 + Element Plus + Pinia + Vue Router + Axios；端口 5173，Vite 代理 `/dev-api` → 8080 **复用 Shiro Session Cookie 认证（零后端改造、无 CORS、无 JWT）**。
+- **登录页 `views/login`**：对接本机若依真实会话认证——`GET /captcha/captchaImage?type=math` 取算术验证码图 + `POST /login` 提交 `username/password/validateCode`；6 个演示账号（admin123）可登录。
+- **主框架 `layout`**：左侧动态菜单（递归渲染 `src/config/menu.js` 定义的 CITMS 业务树，menu_id ≥ 2000）+ 顶栏（系统名 `CitmsSystemManager` / 角色切换器 / 用户菜单 / 折叠按钮）。
+- **角色切换器 `RoleSwitch`**：顶栏下拉切换当前角色视图（演示账号均为单角色，切换即重渲染）；用户名→角色展示由 `src/config/accounts.js` 映射。
+- **字典组件 `DictTag` + `useDict` 钩子**：19 类业务字典由 P1 SQL 种子 `src/config/dictData.js` 预热进 Pinia，支持枚举值→标签翻译。
+- **页面**：首页看板 `dashboard`（欢迎+模块入口+阶段说明）、业务/管理页统一占位 `placeholder`、404 页。
+- **现代扁平政务风格主题**（主色 `#2563eb`）：彻底去除若依/RuoYi 字样——登录页/浏览器标签/顶栏/版权均为 `CitmsSystemManager`，动态菜单仅加载 CITMS 业务树，剔除若依默认演示菜单与重复的"系统管理"。
+- **工程文档 `citms-ui/README.md`**。
 
-> 本阶段开工时，将在此处按三段式补充「完成事项 / 遇到的问题与解决方案 / 结论与产出」，并回填顶部概览表的时间与状态。
+### 遇到的问题与解决方案
+
+| 问题 | 原因 | 解决方案 |
+|------|------|----------|
+| 计划按 RuoYi-Vue 假设的 `getRouters` / `getInfo` / `dict/type/{type}` 接口在本后端不存在 | 本机若依是 **4.8.3 非分离版（Thymeleaf）**，这些 JSON 接口是 RuoYi-Vue 才有；其菜单/字典控制器只返回 Thymeleaf 视图或需 `system:menu:list` 等管理员权限的列表 | 改为**前端统一定义菜单树**（`src/config/menu.js`）与**字典种子**（`src/config/dictData.js`）；登录态由 JSESSIONID Cookie 维持。零后端改造，遵守"只增表不改若依原生表"红线。后续阶段可加 `/citms/menu/nav`、`/citms/user/info`、`/citms/dict/type/{type}` 三个只读接口进一步解耦。 |
+| 验证码接口返回的并非 `{img, uuid}` JSON | 非分离版 `GET /captcha/captchaImage` 直接输出 **JPEG 图片**，码值存于会话（`KAPTCHA_SESSION_KEY`），由 Shiro `CaptchaValidateFilter` 校验 `validateCode` 参数，**无 uuid** | 登录页用 `<img src="/dev-api/captcha/captchaImage?type=math">` 直接加载图片，表单提交 `validateCode` 即可。 |
+| 登录后菜单出现"系统设置/系统管理"重复 | 若依默认 `系统管理`(id=1) 与 P1 新增 `系统管理`(id=2021) 并存 | 前端动态菜单只渲染 CITMS 业务树（menu_id≥2000），自动隐藏若依默认菜单与重复项，无需改原生表。 |
+
+### 结论 / 产出
+
+- **前端脚手架建成**：`npm install && npm run dev`（:5173）即可登录、查看 CITMS 动态菜单、切换角色、使用字典组件。
+- **品牌统一**：系统名 `CitmsSystemManager`，界面文字仍为中文，全站零若依字样。
+- **约束守住**：未改动后端原生表与框架代码，未新增 Maven 模块，未触碰 7 条红线。
+- **版本留痕**：P2 代码提交 + 标签 `v0.2-P2-frontend` 待联调验收后推送 GitHub 私有库。
+- **边界（后续阶段）**：业务功能页为占位；按角色隐藏菜单、用户真实信息展示待后端只读接口；ECharts 统计图表待"数据统计"模块实现。
