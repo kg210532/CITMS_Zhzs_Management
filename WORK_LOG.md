@@ -275,3 +275,53 @@
 - **RBAC 修正**：读/写权限拆分（列表 `citms:tax:list` 全角色可见，写入 `citms:tax:report` 仅上报/主管/管理员）。
 - **约束守住**：仅新增 `com.ruoyi.citms` 包与 `citms_` 表列；未改若依原生表/框架。
 - **下一步**：复制实现 审核/公告 模块（审核为工作流、公告为富文本 + Jsoup 清洗，与纯 CRUD 切片不同，需单独设计）。
+
+---
+
+## P3-公告 阶段 · 通知公告模块端到端切片
+
+> 状态：✅ 已完成（2026-09-01）。本阶段在既有模板上复刻 **通知公告模块**，差异点：① 富文本 `content` 入库前须经 Jsoup 白名单清洗（防存储型 XSS）；② 含「发布/撤回」状态机（DRAFT→PUBLISHED→WITHDRAWN）；③ 复用数据权限（按发布人部门过滤）。
+
+### 完成事项
+
+- **后端 6 件套**（包 `com.ruoyi.citms`，未改若依原生表/框架）：
+  - `domain/Notice.java`：公告实体；`dept_id`/`user_id` 数据权限列；`content` 富文本（无 `@Excel`，不进 Excel）；其余字段 `@Excel` 用于导出。
+  - `mapper/NoticeMapper.java` + `resources/mapper/citms/NoticeMapper.xml`（已放正确路径）：列表（带 `from ... i` 别名 + `${params.dataScope}`）、详情、插入（`useGeneratedKeys`）、更新（存量合并）、逻辑删除、`Base_Column_List`。**关键修正**：XML 补显式 `<resultMap id="NoticeResult">`，将 `notice_id/dept_id/user_id/publisher_id/publish_time/remind_method/notice_type/is_deleted` 等下划线列逐一映射到驼峰属性（见下「遇到的问题」）。
+  - `service/INoticeService.java` + `impl/NoticeServiceImpl.java`：`@DataScope(deptAlias="i",userAlias="i")`；插入经 `HtmlSanitizer.sanitize` 清洗 content、自动生成 `notice_id`(`NOT`+UUID14)、`status`(默认 DRAFT)、归属（发布人=`ShiroUtils.getUserId()`、部门/用户列供数据权限）；更新存量合并且同样清洗 content；`publish`→PUBLISHED+写入 `publish_time`+发布人，`withdraw`→WITHDRAWN。
+  - `controller/NoticeController.java`：`/citms/notice/{list,/{id},add,edit,remove,publish/{id},withdraw/{id},export}`，读 `citms:notice:list`、写 `citms:notice:report`；表单绑定（`add(Notice)`/`edit(Notice)`/`remove(@RequestParam("ids") String)`）。
+  - `util/HtmlSanitizer.java`：Jsoup `Safelist.relaxed()` + 放开 `img/table/...` 与安全属性，过滤 `script/iframe/on*`/危险协议，保留排版标签。
+- **依赖**：`ruoyi-admin/pom.xml` 增加 `org.jsoup:jsoup:1.18.1`（P0 已批准但此前漏加，本次补齐）。
+- **数据权限落地**：`sql/p3_09_notice_datascope_cols.sql` 为 `citms_notice` 增加 `dept_id`/`user_id` 列并按 `publisher_id` 关联回填；`sql/p3_10_notice_permissions.sql` 将菜单 2016 权限置 `citms:notice:list`（授予全部 citms 角色 + admin），新增按钮 2105 `citms:notice:report`（仅授予 reporter/leader/admin_citms/admin）。`p1_01_schema.sql` 同步补两列（CREATE TABLE 口径，保证可复现）。
+- **前端 3 件套**：`api/notice.js`、`views/notice/report.vue`（按标题/类型/状态搜索，字典 `citms_notice_type`/`citms_notice_status` 渲染，分页 + 增改对话框含富文本 textarea + 发布/撤回/删除二次确认 + 导出）、`router/index.js` 注册 `NoticeReport` 视图、`config/menu.js` 将菜单 2016 指向 `perms: citms:notice:list` + `view: NoticeReport`。
+- **端到端验证（E2E）**：临时 `-Dshiro.user.captchaEnabled=false` 启动后端，`e2e_notice_test.py` 驱动 6 角色全流程，并验证 XSS 清洗、发布/撤回状态机、数据权限隔离、只读角色越权新增被拒；通过后恢复验证码开启、确认未授权访问 `/citms/notice/list` 回到 302、错误验证码登录返回 `{"code":500,"msg":"验证码错误"}`。
+- **提交留痕**：本地提交 `b93bc9a` + 标签 `v0.3-P3-notice`（按约定暂不推送）。
+
+### 遇到的问题与解决方案
+
+| 问题 | 原因 | 解决方案 |
+|------|------|----------|
+| 列表回查 `noticeId/deptId/userId/publisherId` 全为 null（但行仍按部门出现在 reporter1/leader1 列表） | 本项目 `mybatis-config.xml` 中 `mapUnderscoreToCamelCase` 被**注释关闭**；NoticeMapper 用了 `resultType=Notice` 自动映射，下划线列无法映射到驼峰属性（tax/土地/建设/招商均用显式 `<resultMap>` 规避，唯独 notice 漏了） | 为 `NoticeMapper.xml` 补显式 `<resultMap id="NoticeResult">`，逐列声明 `column→property`；重建后字段全部正确返回（`noticeId=NOT...`、`deptId=2031`、`userId=101`、`publisherId=101`）。**教训：本项目所有 citms Mapper 必须用显式 resultMap，不能依赖自动驼峰。** |
+| 编译报 `找不到符号 RequestParam` | Controller 用了 `@RequestParam` 但漏 import | 补 `import org.springframework.web.bind.annotation.RequestParam;`，并同步移除未使用的 `@RequestBody` import。 |
+| Controller 初版误用 `@PreAuthorize`（Spring Security 注解） | 本项目是 Shiro，非 Spring Security | 改回 `@RequiresPermissions`（与建设/土地/税务一致）。 |
+| 权限 SQL 初次 `INSERT sys_menu` 报 `Unknown column 'path'` | 误用 RuoYi-Vue 的 `sys_menu` 列（`path`/`component`/`query`/`route_name`），而本 4.8.3 非分离版 `sys_menu` 无这些列 | 改用旧表列（`url`/`target`/`is_refresh`/`menu_type`/`perms` 等）重写 `p3_10`，按钮 2105 创建并授权成功。 |
+
+### 结论 / 产出
+
+- **通知公告模块跑通**：增删改查 + 分页 + 数据权限 + 富文本清洗 + 发布/撤回状态机 + Excel 导出 全链路可用。
+- **XSS 防护生效（E2E 实测）**：content 含 `<script>alert(1)</script>` 与 `<img src=x onerror=...>` 入库后被剥离，安全标签 `<b>安全加粗</b>`/`<p>` 保留。
+- **状态机正确**：DRAFT 新增 → 发布 → PUBLISHED（写入 publish_time）→ 撤回 → WITHDRAWN。
+- **数据权限合规（E2E 实测）**：reporter1/leader1/viewer1 初始 0 行（其部门无公告回填），auditor/analyst/admin_citms 初始 3 行（既有公告，部门不在上述三者 lineage）；reporter1 新增后增量 reporter+1/leader+1/viewer+0/全部+1，删除后回到基线；viewer1 越权新增被拒（`citms:notice:report` 无权限）。
+- **约束守住**：仅新增 `com.ruoyi.citms` 包与 `citms_` 表列；未改若依原生表/框架。
+- **下一步**：复制实现 **审核（Audit）模块**——按用户选定做「完整工作流切片」：提交申请→PENDING、审核员通过(→APPROVED)/驳回(→REJECTED，需填写≥10字意见)、变更明细查看；数据权限按申请人部门过滤，审核员(role scope=1)看全部。
+
+### P3 审核模块（Audit）端到端切片（已完成 ✅）
+
+- **差异点（工作流，非纯 CRUD）**：状态机 `DRAFT→提交→PENDING→审核员通过(APPROVED/PASS) / 驳回(REJECTED/REJECT)`；驳回意见须≥10字；职责分离（不能审核本人提交）；已审批通过(APPROVED)记录不可删除（留痕）；`change_detail` 记录 ADD/UPDATE 类申请的变更说明。
+- **后端 6 件套**（com.ruoyi.citms）：`AuditRecord` 实体 / `AuditMapper`+XML（含**显式 resultMap**，复用 P3-公告 教训）/ `IAuditService`+`AuditServiceImpl` / `AuditController`；Shiro `@RequiresPermissions`：list/getInfo=`citms:audit:list`，其余=`citms:audit:report`。
+- **Service 工作流守卫**：`submit` 限 DRAFT；`pass`/`reject` 限 PENDING 且申请人≠当前用户（分离职责），`reject` 校验 opinion≥10字（否则抛 `ServiceException`）；`deleteAuditByIds` 在 SQL 层排除 APPROVED（仅 DRAFT/PENDING/REJECTED 可逻辑删）。
+- **权限**：菜单 2011→`citms:audit:list`（全 7 角色）；按钮 2106→`citms:audit:report`（reporter/leader/auditor/admin_citms/admin，viewer/analyst 只读）。`p3_11` 给 `citms_audit_record` 补 `dept_id`/`user_id`/`change_detail`（线上表此前已含三列，`p3_11` 改为幂等守卫+回填）；`p3_12` 用旧表列写 sys_menu。
+- **前端**：`api/audit.js` + `views/audit/report.vue`（搜索/列表/提交/通过/驳回/明细/编辑/删除/导出）+ 路由 `AuditReport` + 菜单 2011 挂 `view:AuditReport`。
+- **E2E 全绿**（`e2e_audit_test.py`）：6 角色数据权限隔离（reporter/leader/auditor/analyst/admin 初始 3 行本部门数据、viewer 0 行；新增后 Δ 断言全对）；viewer 越权新增被拒；本人审本人被拒；提交→PENDING；审核员通过→APPROVED/PASS（auditorId/auditTime 记录）；驳回短意见被拒、合规意见→REJECTED/REJECT（auditOpinion 保存）；删除守卫（APPROVED 不可删、REJECTED 可删）；SQL 清理保证可重复。
+- **⚠️ 环境不一致（需用户确认）**：`application-druid.yml` 配 `localhost:3307`，但本机当前运行的 MySQL 在 **3306**（CITMS 的 `ry` 库数据也在 3306）。本次 SQL 与 E2E 均在 3306 执行；后端以运行时 `-Dspring.datasource.druid.master.url=...3306` 覆盖启动。请确认期望端口——若应统一 3307，需另起 3307 实例并迁移 `ry`；若即 3306，建议把配置改 3306，避免下次启动连不上。
+- **提交**：本地 + 标签 `v0.3-P3-audit`（未 push，按约定验收后 push）。
+- **下一步**：P3 全部 6 模块（招商/建设/土地/税务/公告/审核）已完成；转入「数据统计」图表 + 全局数据权限联调，或按你节奏安排细节回归测试。

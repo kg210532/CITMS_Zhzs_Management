@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.citms.mapper.AuditMapper">
+
+    <!-- 显式 resultMap：本项目 mybatis 关闭了下划线转驼峰，必须逐列声明 -->
+    <resultMap type="com.ruoyi.citms.domain.AuditRecord" id="AuditResult">
+        <id column="id" property="id"/>
+        <result column="audit_id" property="auditId"/>
+        <result column="business_id" property="businessId"/>
+        <result column="business_type" property="businessType"/>
+        <result column="apply_reason" property="applyReason"/>
+        <result column="change_detail" property="changeDetail"/>
+        <result column="apply_type" property="applyType"/>
+        <result column="applicant_id" property="applicantId"/>
+        <result column="apply_time" property="applyTime"/>
+        <result column="auditor_id" property="auditorId"/>
+        <result column="audit_time" property="auditTime"/>
+        <result column="audit_result" property="auditResult"/>
+        <result column="audit_opinion" property="auditOpinion"/>
+        <result column="status" property="status"/>
+        <result column="is_deleted" property="isDeleted"/>
+        <result column="dept_id" property="deptId"/>
+        <result column="user_id" property="userId"/>
+        <result column="create_by" property="createBy"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_by" property="updateBy"/>
+        <result column="update_time" property="updateTime"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        i.id, i.audit_id, i.business_id, i.business_type, i.apply_reason, i.change_detail,
+        i.apply_type, i.applicant_id, i.apply_time, i.auditor_id, i.audit_time,
+        i.audit_result, i.audit_opinion, i.status, i.is_deleted,
+        i.dept_id, i.user_id, i.create_by, i.create_time, i.update_by, i.update_time
+    </sql>
+
+    <select id="selectAuditList" parameterType="com.ruoyi.citms.domain.AuditRecord" resultMap="AuditResult">
+        SELECT <include refid="Base_Column_List"/>
+        FROM citms_audit_record i
+        <where>
+            i.is_deleted = 0
+            <if test="auditId != null and auditId != ''"> AND i.audit_id = #{auditId} </if>
+            <if test="businessType != null and businessType != ''"> AND i.business_type = #{businessType} </if>
+            <if test="applyType != null and applyType != ''"> AND i.apply_type = #{applyType} </if>
+            <if test="applicantId != null"> AND i.applicant_id = #{applicantId} </if>
+            <if test="status != null and status != ''"> AND i.status = #{status} </if>
+            <if test="auditResult != null and auditResult != ''"> AND i.audit_result = #{auditResult} </if>
+            ${params.dataScope}
+        </where>
+        ORDER BY i.create_time DESC
+    </select>
+
+    <select id="selectAuditById" parameterType="Long" resultMap="AuditResult">
+        SELECT <include refid="Base_Column_List"/>
+        FROM citms_audit_record i
+        WHERE i.id = #{id} AND i.is_deleted = 0
+    </select>
+
+    <select id="selectAuditByAuditId" parameterType="String" resultMap="AuditResult">
+        SELECT <include refid="Base_Column_List"/>
+        FROM citms_audit_record i
+        WHERE i.audit_id = #{auditId} AND i.is_deleted = 0
+    </select>
+
+    <insert id="insertAudit" parameterType="com.ruoyi.citms.domain.AuditRecord" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO citms_audit_record
+        (audit_id, business_id, business_type, apply_reason, change_detail, apply_type,
+         applicant_id, apply_time, auditor_id, audit_time, audit_result, audit_opinion, status,
+         is_deleted, dept_id, user_id, create_by, create_time, update_by, update_time)
+        VALUES
+        (#{auditId}, #{businessId}, #{businessType}, #{applyReason}, #{changeDetail}, #{applyType},
+         #{applicantId}, #{applyTime}, #{auditorId}, #{auditTime}, #{auditResult}, #{auditOpinion}, #{status},
+         0, #{deptId}, #{userId}, #{createBy}, #{createTime}, #{updateBy}, #{updateTime})
+    </insert>
+
+    <update id="updateAudit" parameterType="com.ruoyi.citms.domain.AuditRecord">
+        UPDATE citms_audit_record
+        <set>
+            <if test="businessId != null">business_id = #{businessId},</if>
+            <if test="businessType != null and businessType != ''">business_type = #{businessType},</if>
+            <if test="applyReason != null and applyReason != ''">apply_reason = #{applyReason},</if>
+            <if test="changeDetail != null">change_detail = #{changeDetail},</if>
+            <if test="applyType != null and applyType != ''">apply_type = #{applyType},</if>
+            <if test="applicantId != null">applicant_id = #{applicantId},</if>
+            <if test="applyTime != null">apply_time = #{applyTime},</if>
+            <if test="auditorId != null">auditor_id = #{auditorId},</if>
+            <if test="auditTime != null">audit_time = #{auditTime},</if>
+            <if test="auditResult != null and auditResult != ''">audit_result = #{auditResult},</if>
+            <if test="auditOpinion != null">audit_opinion = #{auditOpinion},</if>
+            <if test="status != null and status != ''">status = #{status},</if>
+            <if test="deptId != null">dept_id = #{deptId},</if>
+            <if test="userId != null">user_id = #{userId},</if>
+            update_by = #{updateBy},
+            update_time = #{updateTime}
+        </set>
+        WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <update id="deleteAuditByIds" parameterType="Long[]">
+        UPDATE citms_audit_record
+        SET is_deleted = 1, update_time = NOW()
+        WHERE id IN
+        <foreach collection="array" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        AND status != 'APPROVED' AND is_deleted = 0
+    </update>
+
+</mapper>

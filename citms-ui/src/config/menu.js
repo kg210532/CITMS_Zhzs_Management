@@ -44,7 +44,7 @@ const MENU_TREE = [
           { id: 2010, name: '土地校对', path: '/citms/land/verify', icon: 'MapLocation', type: 'C', perms: 'citms:land:verify' }
         ]
       },
-      { id: 2011, name: '审核管理', path: '/citms/audit', icon: 'Stamp', type: 'C', perms: 'citms:audit:list' },
+      { id: 2011, name: '审核管理', path: '/citms/audit', icon: 'Stamp', type: 'C', perms: 'citms:audit:list', view: 'AuditReport' },
       {
         id: 2012,
         name: '数据中心',
