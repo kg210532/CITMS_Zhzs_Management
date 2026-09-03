@@ -325,3 +325,13 @@
 - **⚠️ 环境不一致（需用户确认）**：`application-druid.yml` 配 `localhost:3307`，但本机当前运行的 MySQL 在 **3306**（CITMS 的 `ry` 库数据也在 3306）。本次 SQL 与 E2E 均在 3306 执行；后端以运行时 `-Dspring.datasource.druid.master.url=...3306` 覆盖启动。请确认期望端口——若应统一 3307，需另起 3307 实例并迁移 `ry`；若即 3306，建议把配置改 3306，避免下次启动连不上。
 - **提交**：本地 + 标签 `v0.3-P3-audit`（未 push，按约定验收后 push）。
 - **下一步**：P3 全部 6 模块（招商/建设/土地/税务/公告/审核）已完成；转入「数据统计」图表 + 全局数据权限联调，或按你节奏安排细节回归测试。
+
+### IDOR 跨部门越权漏洞修复（已完成 ✅）— 2026-09-03
+
+- **根因**：P3 六模块按 ID 的 getInfo/edit/remove（及 Audit submit/pass/reject 内部）原只过 `@RequiresPermissions` 功能权限，无部门校验 → 改 URL 的 ID 即可跨部门读写删（IDOR）。
+- **修复方案**（仅改 com.ruoyi.citms，不动框架）：对外接口方法加 `@DataScope(deptAlias="i",userAlias="i")` + 注入实体 + 调 `selectXxxByIdAuth(实体)` 判 null 抛 `ServiceException("您没有该数据的权限，请联系管理员添加权限")` 兜底守卫。Spring AOP 自调用失效规避：实体入参公开方法 + 授权查询方法（Controller 经接口调用走代理）。
+- **改动文件**：6 模块 Service 实现层（Land/Tax/Notice/Invest/Construction/Audit）select/update/delete 三处守卫；Notice publish/withdraw、Audit submit/pass/reject 状态机 + 禁审本人；6 个 Controller 适配新签名（getInfo 传实体、remove 传 params.ids）；新增 Mapper `selectXxxByIdAuth`（XML 带 `${params.dataScope}`）。
+- **E2E 实锤**（`e2e_idor_test.py`，仅标准库）：reporter1(dept 2031, scope=5) 跨部门 GET/edit/remove land&notice 均返回 `code=500 您没有该数据的权限`；admin_citms(dept 200, scope=1) 同部门正常；auditor1 自审被 `不能审核本人提交的申请` 拦截。RESULT: PASS（7 项）。
+- **关键约定（踩坑）**：① 成功响应码是 0 非 200（`AjaxResult.Type.SUCCESS(0)`）；② RuoYi 非分离版靠 `X-Requested-With: XMLHttpRequest` 区分 AJAX，异常带该头返回 JSON、不带返回 HTML 错误页；③ 演示账号 reporter1 持有 `citms:land:report`（能进 edit/remove 接口），故其 edit/remove 被**数据权限守卫**拦截而非功能权限。
+- **交付**：本地 commit `e146b5e`（31 files, +489/-74）+ 标签 `v0.4-idor-fix`（**未 push**，按约定验收后 push）。8080 后端现以默认配置（验证码开启）运行修复版 jar。
+- **账号权限速查**：reporter1(dept 2031, scope=5 仅本人) 持 `:list`/`:report`；admin_citms/auditor1/analyst1(dept 200, scope=1) 全可见；leader1(dept 203, scope=4 本部门及子)；viewer1(dept 201, scope=3 仅本部门)。密码均 admin123（哈希 `MD5(loginName+password+salt)`）。
