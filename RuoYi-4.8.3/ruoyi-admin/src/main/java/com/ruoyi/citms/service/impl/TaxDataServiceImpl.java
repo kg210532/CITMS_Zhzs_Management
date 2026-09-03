@@ -15,6 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import com.ruoyi.common.annotation.DataScope;
+import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.common.core.text.Convert;
 import com.ruoyi.common.utils.ShiroUtils;
@@ -42,9 +43,15 @@ public class TaxDataServiceImpl implements ITaxDataService
     }
 
     @Override
-    public TaxData selectTaxDataById(Long id)
+    @DataScope(deptAlias = "i", userAlias = "i")
+    public TaxData selectTaxDataById(TaxData taxData)
     {
-        return taxDataMapper.selectTaxDataById(id);
+        TaxData record = taxDataMapper.selectTaxDataByIdAuth(taxData);
+        if (record == null)
+        {
+            throw new ServiceException("您没有该数据的权限，请联系管理员添加权限");
+        }
+        return record;
     }
 
     @Override
@@ -80,14 +87,16 @@ public class TaxDataServiceImpl implements ITaxDataService
     }
 
     @Override
+    @DataScope(deptAlias = "i", userAlias = "i")
     public int updateTaxData(TaxData taxData)
     {
-        // 先取库中现有记录，仅用入参中的非空字段覆盖，避免部分更新把其他列置空
-        TaxData existing = taxDataMapper.selectTaxDataById(taxData.getId());
+        // 越权守卫：仅可修改本部门（数据权限范围内）的数据，否则抛异常拦截
+        TaxData existing = taxDataMapper.selectTaxDataByIdAuth(taxData);
         if (existing == null)
         {
-            return 0;
+            throw new ServiceException("您没有该数据的权限，请联系管理员添加权限");
         }
+        // 仅用入参中的非空字段覆盖，避免部分更新把其他列置空
         BeanUtils.copyProperties(taxData, existing, getNullPropertyNames(taxData));
         existing.setUpdateBy(ShiroUtils.getLoginName());
         existing.setUpdateTime(new Date());
@@ -113,8 +122,20 @@ public class TaxDataServiceImpl implements ITaxDataService
     }
 
     @Override
-    public int deleteTaxDataByIds(String ids)
+    @DataScope(deptAlias = "i", userAlias = "i")
+    public int deleteTaxDataByIds(TaxData taxData)
     {
+        // 越权守卫：逐个校验 ID 是否在本部门（数据权限范围）内，任一越权即整批拒绝
+        String ids = (String) taxData.getParams().get("ids");
+        String[] idArray = Convert.toStrArray(ids);
+        for (String idStr : idArray)
+        {
+            taxData.setId(Long.valueOf(idStr));
+            if (taxDataMapper.selectTaxDataByIdAuth(taxData) == null)
+            {
+                throw new ServiceException("您没有该数据的权限，请联系管理员添加权限");
+            }
+        }
         return taxDataMapper.deleteTaxDataByIds(Convert.toStrArray(ids));
     }
 

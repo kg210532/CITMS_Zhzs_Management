@@ -69,6 +69,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where id = #{id}
     </select>
 
+    <!-- IDOR 修复：按 ID 的部门级授权查询，dataScope 由 @DataScope 切面注入 -->
+    <select id="selectInvestmentProjectByIdAuth" parameterType="InvestProject" resultMap="InvestProjectResult">
+        <include refid="selectInvestProjectVo"/>
+        where i.id = #{id} and i.is_deleted = 0
+        ${params.dataScope}
+    </select>
+
     <select id="selectInvestmentProjectByCode" parameterType="String" resultMap="InvestProjectResult">
         <include refid="selectInvestProjectVo"/>
         where project_code = #{projectCode} and is_deleted = 0

@@ -13,6 +13,9 @@ public interface LandTransferMapper
     /** 按主键查询 */
     public LandTransfer selectLandTransferById(Long id);
 
+    /** 按主键查询（带部门级数据权限，供 IDOR 修复的越权守卫使用） */
+    public LandTransfer selectLandTransferByIdAuth(LandTransfer landTransfer);
+
     /** 按地块编号查询（导入去重用） */
     public LandTransfer selectLandTransferByPlotNumber(String plotNumber);
 

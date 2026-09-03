@@ -13,6 +13,9 @@ public interface InvestProjectMapper
     /** 按主键查询 */
     public InvestProject selectInvestmentProjectById(Long id);
 
+    /** 按主键查询（带部门级数据权限，供 IDOR 修复的越权守卫使用） */
+    public InvestProject selectInvestmentProjectByIdAuth(InvestProject investProject);
+
     /** 按项目编号查询（导入去重用，绕过数据权限） */
     public InvestProject selectInvestmentProjectByCode(String projectCode);
 

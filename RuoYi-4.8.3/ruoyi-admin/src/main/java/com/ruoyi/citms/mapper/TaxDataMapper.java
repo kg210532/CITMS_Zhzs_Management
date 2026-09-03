@@ -14,6 +14,9 @@ public interface TaxDataMapper
     /** 按主键查询 */
     public TaxData selectTaxDataById(Long id);
 
+    /** 按主键查询（带部门级数据权限，供 IDOR 修复的越权守卫使用） */
+    public TaxData selectTaxDataByIdAuth(TaxData taxData);
+
     /** 按三元组查询（导入去重用）：tax_id_number + tax_period + tax_type（uk_tax_triple，D-05） */
     public TaxData selectTaxDataByTriple(@Param("taxIdNumber") String taxIdNumber,
                                          @Param("taxPeriod") String taxPeriod,

@@ -58,7 +58,9 @@ public class ConstructionProjectController extends BaseController
     @GetMapping("/{id}")
     public AjaxResult getInfo(@PathVariable("id") Long id)
     {
-        return AjaxResult.success(constructionProjectService.selectConstructionProjectById(id));
+        ConstructionProject constructionProject = new ConstructionProject();
+        constructionProject.setId(id);
+        return AjaxResult.success(constructionProjectService.selectConstructionProjectById(constructionProject));
     }
 
     /** 新增 */
@@ -85,7 +87,9 @@ public class ConstructionProjectController extends BaseController
     @PostMapping("/remove")
     public AjaxResult remove(@RequestParam("ids") String ids)
     {
-        return toAjax(constructionProjectService.deleteConstructionProjectByIds(ids));
+        ConstructionProject constructionProject = new ConstructionProject();
+        constructionProject.getParams().put("ids", ids);
+        return toAjax(constructionProjectService.deleteConstructionProjectByIds(constructionProject));
     }
 
     /** 导出 */

@@ -10,7 +10,7 @@ import com.ruoyi.citms.domain.ConstructionProject;
  */
 public interface IConstructionProjectService
 {
-    public ConstructionProject selectConstructionProjectById(Long id);
+    public ConstructionProject selectConstructionProjectById(ConstructionProject constructionProject);
 
     /** 列表查询（方法上加 @DataScope 以注入数据权限过滤） */
     public List<ConstructionProject> selectConstructionProjectList(ConstructionProject constructionProject);
@@ -19,8 +19,8 @@ public interface IConstructionProjectService
 
     public int updateConstructionProject(ConstructionProject constructionProject);
 
-    /** 逻辑删除（按逗号分隔的 id 串） */
-    public int deleteConstructionProjectByIds(String ids);
+    /** 逻辑删除（按逗号分隔的 id 串，需带数据权限实体以做越权守卫） */
+    public int deleteConstructionProjectByIds(ConstructionProject constructionProject);
 
     /** Excel 批量导入；返回处理结果描述信息 */
     public String importConstructionProject(List<ConstructionProject> constructionProjectList, boolean updateSupport, String operName);

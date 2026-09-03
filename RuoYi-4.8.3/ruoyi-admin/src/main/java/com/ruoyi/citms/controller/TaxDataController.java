@@ -58,7 +58,9 @@ public class TaxDataController extends BaseController
     @GetMapping("/{id}")
     public AjaxResult getInfo(@PathVariable("id") Long id)
     {
-        return AjaxResult.success(taxDataService.selectTaxDataById(id));
+        TaxData taxData = new TaxData();
+        taxData.setId(id);
+        return AjaxResult.success(taxDataService.selectTaxDataById(taxData));
     }
 
     /** 新增 */
@@ -85,7 +87,9 @@ public class TaxDataController extends BaseController
     @PostMapping("/remove")
     public AjaxResult remove(@RequestParam("ids") String ids)
     {
-        return toAjax(taxDataService.deleteTaxDataByIds(ids));
+        TaxData taxData = new TaxData();
+        taxData.getParams().put("ids", ids);
+        return toAjax(taxDataService.deleteTaxDataByIds(taxData));
     }
 
     /** 导出 */

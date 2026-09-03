@@ -6,6 +6,7 @@ import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import com.ruoyi.common.annotation.DataScope;
+import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.core.text.Convert;
 import com.ruoyi.common.utils.ShiroUtils;
 import com.ruoyi.common.utils.StringUtils;
@@ -33,9 +34,15 @@ public class NoticeServiceImpl implements INoticeService
     }
 
     @Override
-    public Notice selectNoticeById(Long id)
+    @DataScope(deptAlias = "i", userAlias = "i")
+    public Notice selectNoticeById(Notice notice)
     {
-        return noticeMapper.selectNoticeById(id);
+        Notice record = noticeMapper.selectNoticeByIdAuth(notice);
+        if (record == null)
+        {
+            throw new ServiceException("您没有该数据的权限，请联系管理员添加权限");
+        }
+        return record;
     }
 
     @Override
@@ -71,12 +78,14 @@ public class NoticeServiceImpl implements INoticeService
     }
 
     @Override
+    @DataScope(deptAlias = "i", userAlias = "i")
     public int updateNotice(Notice notice)
     {
-        Notice existing = noticeMapper.selectNoticeById(notice.getId());
+        // 越权守卫：仅可修改本部门（数据权限范围内）的数据，否则抛异常拦截
+        Notice existing = noticeMapper.selectNoticeByIdAuth(notice);
         if (existing == null)
         {
-            return 0;
+            throw new ServiceException("您没有该数据的权限，请联系管理员添加权限");
         }
         // 仅覆盖非空字段（content 同样清洗），保留归属字段
         if (StringUtils.isNotEmpty(notice.getTitle()))
@@ -105,18 +114,32 @@ public class NoticeServiceImpl implements INoticeService
     }
 
     @Override
-    public int deleteNoticeByIds(String ids)
+    @DataScope(deptAlias = "i", userAlias = "i")
+    public int deleteNoticeByIds(Notice notice)
     {
+        // 越权守卫：逐个校验 ID 是否在本部门（数据权限范围）内，任一越权即整批拒绝
+        String ids = (String) notice.getParams().get("ids");
+        String[] idArray = Convert.toStrArray(ids);
+        for (String idStr : idArray)
+        {
+            notice.setId(Long.valueOf(idStr));
+            if (noticeMapper.selectNoticeByIdAuth(notice) == null)
+            {
+                throw new ServiceException("您没有该数据的权限，请联系管理员添加权限");
+            }
+        }
         return noticeMapper.deleteNoticeByIds(Convert.toLongArray(ids));
     }
 
     @Override
-    public int publish(Long id, String loginName)
+    @DataScope(deptAlias = "i", userAlias = "i")
+    public int publish(Notice notice, String loginName)
     {
-        Notice existing = noticeMapper.selectNoticeById(id);
+        // 越权守卫：仅可发布本部门（数据权限范围内）的公告
+        Notice existing = noticeMapper.selectNoticeByIdAuth(notice);
         if (existing == null)
         {
-            return 0;
+            throw new ServiceException("您没有该数据的权限，请联系管理员添加权限");
         }
         existing.setStatus("PUBLISHED");
         existing.setPublisherId(ShiroUtils.getUserId());
@@ -127,12 +150,14 @@ public class NoticeServiceImpl implements INoticeService
     }
 
     @Override
-    public int withdraw(Long id, String loginName)
+    @DataScope(deptAlias = "i", userAlias = "i")
+    public int withdraw(Notice notice, String loginName)
     {
-        Notice existing = noticeMapper.selectNoticeById(id);
+        // 越权守卫：仅可撤回本部门（数据权限范围内）的公告
+        Notice existing = noticeMapper.selectNoticeByIdAuth(notice);
         if (existing == null)
         {
-            return 0;
+            throw new ServiceException("您没有该数据的权限，请联系管理员添加权限");
         }
         existing.setStatus("WITHDRAWN");
         existing.setUpdateBy(loginName);

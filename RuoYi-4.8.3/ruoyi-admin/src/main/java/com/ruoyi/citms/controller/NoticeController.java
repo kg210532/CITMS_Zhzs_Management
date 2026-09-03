@@ -48,7 +48,9 @@ public class NoticeController extends BaseController
     @GetMapping("/{id}")
     public AjaxResult getInfo(@PathVariable("id") Long id)
     {
-        return AjaxResult.success(noticeService.selectNoticeById(id));
+        Notice notice = new Notice();
+        notice.setId(id);
+        return AjaxResult.success(noticeService.selectNoticeById(notice));
     }
 
     @RequiresPermissions("citms:notice:report")
@@ -72,7 +74,9 @@ public class NoticeController extends BaseController
     @PostMapping("/remove")
     public AjaxResult remove(@RequestParam("ids") String ids)
     {
-        return toAjax(noticeService.deleteNoticeByIds(ids));
+        Notice notice = new Notice();
+        notice.getParams().put("ids", ids);
+        return toAjax(noticeService.deleteNoticeByIds(notice));
     }
 
     @RequiresPermissions("citms:notice:report")
@@ -80,7 +84,9 @@ public class NoticeController extends BaseController
     @PostMapping("/publish/{id}")
     public AjaxResult publish(@PathVariable("id") Long id)
     {
-        return toAjax(noticeService.publish(id, ShiroUtils.getLoginName()));
+        Notice notice = new Notice();
+        notice.setId(id);
+        return toAjax(noticeService.publish(notice, ShiroUtils.getLoginName()));
     }
 
     @RequiresPermissions("citms:notice:report")
@@ -88,7 +94,9 @@ public class NoticeController extends BaseController
     @PostMapping("/withdraw/{id}")
     public AjaxResult withdraw(@PathVariable("id") Long id)
     {
-        return toAjax(noticeService.withdraw(id, ShiroUtils.getLoginName()));
+        Notice notice = new Notice();
+        notice.setId(id);
+        return toAjax(noticeService.withdraw(notice, ShiroUtils.getLoginName()));
     }
 
     @RequiresPermissions("citms:notice:report")

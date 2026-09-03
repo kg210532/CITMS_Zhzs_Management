@@ -13,6 +13,9 @@ public interface ConstructionProjectMapper
     /** 按主键查询 */
     ConstructionProject selectConstructionProjectById(Long id);
 
+    /** 按主键查询（带部门级数据权限，供 IDOR 修复的越权守卫使用） */
+    ConstructionProject selectConstructionProjectByIdAuth(ConstructionProject constructionProject);
+
     /** 按项目编号查询（导入去重用） */
     ConstructionProject selectConstructionProjectByCode(String projectCode);
 

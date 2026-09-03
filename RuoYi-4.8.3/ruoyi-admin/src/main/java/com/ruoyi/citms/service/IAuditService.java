@@ -12,13 +12,13 @@ public interface IAuditService
 {
     List<AuditRecord> selectAuditList(AuditRecord auditRecord);
 
-    AuditRecord selectAuditById(Long id);
+    AuditRecord selectAuditById(AuditRecord auditRecord);
 
     int insertAudit(AuditRecord auditRecord);
 
     int updateAudit(AuditRecord auditRecord);
 
-    int deleteAuditByIds(String ids);
+    int deleteAuditByIds(AuditRecord auditRecord);
 
     /** 提交：DRAFT -> PENDING（记录申请时间） */
     int submit(Long id);

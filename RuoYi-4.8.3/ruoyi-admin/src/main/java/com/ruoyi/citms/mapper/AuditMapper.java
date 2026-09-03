@@ -16,6 +16,9 @@ public interface AuditMapper
     /** 详情 */
     AuditRecord selectAuditById(Long id);
 
+    /** 详情（带部门级数据权限，供 IDOR 修复的越权守卫使用） */
+    AuditRecord selectAuditByIdAuth(AuditRecord auditRecord);
+
     /** 按 audit_id 查询 */
     AuditRecord selectAuditByAuditId(String auditId);
 

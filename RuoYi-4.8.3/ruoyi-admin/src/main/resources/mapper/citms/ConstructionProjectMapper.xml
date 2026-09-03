@@ -51,6 +51,13 @@
         where i.id = #{id} and i.is_deleted = 0
     </select>
 
+    <!-- IDOR 修复：按 ID 的部门级授权查询，dataScope 由 @DataScope 切面注入 -->
+    <select id="selectConstructionProjectByIdAuth" parameterType="com.ruoyi.citms.domain.ConstructionProject" resultMap="ConstructionProjectResult">
+        <include refid="selectConstructionProjectVo"/>
+        where i.id = #{id} and i.is_deleted = 0
+        ${params.dataScope}
+    </select>
+
     <select id="selectConstructionProjectByCode" parameterType="String" resultMap="ConstructionProjectResult">
         <include refid="selectConstructionProjectVo"/>
         where i.project_code = #{projectCode} and i.is_deleted = 0

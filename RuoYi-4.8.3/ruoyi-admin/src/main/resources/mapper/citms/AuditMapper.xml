@@ -58,6 +58,14 @@
         WHERE i.id = #{id} AND i.is_deleted = 0
     </select>
 
+    <!-- IDOR 修复：按 ID 的部门级授权查询，dataScope 由 @DataScope 切面注入 -->
+    <select id="selectAuditByIdAuth" parameterType="com.ruoyi.citms.domain.AuditRecord" resultMap="AuditResult">
+        SELECT <include refid="Base_Column_List"/>
+        FROM citms_audit_record i
+        WHERE i.id = #{id} AND i.is_deleted = 0
+        ${params.dataScope}
+    </select>
+
     <select id="selectAuditByAuditId" parameterType="String" resultMap="AuditResult">
         SELECT <include refid="Base_Column_List"/>
         FROM citms_audit_record i

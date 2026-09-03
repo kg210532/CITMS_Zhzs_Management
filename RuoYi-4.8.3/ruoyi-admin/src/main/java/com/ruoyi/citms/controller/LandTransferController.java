@@ -58,7 +58,9 @@ public class LandTransferController extends BaseController
     @GetMapping("/{id}")
     public AjaxResult getInfo(@PathVariable("id") Long id)
     {
-        return AjaxResult.success(landTransferService.selectLandTransferById(id));
+        LandTransfer landTransfer = new LandTransfer();
+        landTransfer.setId(id);
+        return AjaxResult.success(landTransferService.selectLandTransferById(landTransfer));
     }
 
     /** 新增 */
@@ -85,7 +87,9 @@ public class LandTransferController extends BaseController
     @PostMapping("/remove")
     public AjaxResult remove(@RequestParam("ids") String ids)
     {
-        return toAjax(landTransferService.deleteLandTransferByIds(ids));
+        LandTransfer landTransfer = new LandTransfer();
+        landTransfer.getParams().put("ids", ids);
+        return toAjax(landTransferService.deleteLandTransferByIds(landTransfer));
     }
 
     /** 导出 */

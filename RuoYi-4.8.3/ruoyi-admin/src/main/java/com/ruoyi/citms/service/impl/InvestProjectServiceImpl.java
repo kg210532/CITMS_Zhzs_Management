@@ -19,6 +19,7 @@ import com.ruoyi.common.annotation.DataScope;
 import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.common.core.text.Convert;
 import com.ruoyi.common.utils.ShiroUtils;
+import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.citms.domain.InvestProject;
 import com.ruoyi.citms.mapper.InvestProjectMapper;
@@ -43,9 +44,15 @@ public class InvestProjectServiceImpl implements IInvestProjectService
     }
 
     @Override
-    public InvestProject selectInvestmentProjectById(Long id)
+    @DataScope(deptAlias = "i", userAlias = "i")
+    public InvestProject selectInvestmentProjectById(InvestProject investProject)
     {
-        return investProjectMapper.selectInvestmentProjectById(id);
+        InvestProject record = investProjectMapper.selectInvestmentProjectByIdAuth(investProject);
+        if (record == null)
+        {
+            throw new ServiceException("您没有该数据的权限，请联系管理员添加权限");
+        }
+        return record;
     }
 
     @Override
@@ -97,14 +104,16 @@ public class InvestProjectServiceImpl implements IInvestProjectService
     }
 
     @Override
+    @DataScope(deptAlias = "i", userAlias = "i")
     public int updateInvestmentProject(InvestProject investProject)
     {
-        // 先取库中现有记录，仅用入参中的非空字段覆盖，避免部分更新把其他列置空
-        InvestProject existing = investProjectMapper.selectInvestmentProjectById(investProject.getId());
+        // 越权守卫：仅可修改本部门（数据权限范围内）的数据，否则抛异常拦截
+        InvestProject existing = investProjectMapper.selectInvestmentProjectByIdAuth(investProject);
         if (existing == null)
         {
-            return 0;
+            throw new ServiceException("您没有该数据的权限，请联系管理员添加权限");
         }
+        // 仅用入参中的非空字段覆盖，避免部分更新把其他列置空
         BeanUtils.copyProperties(investProject, existing, getNullPropertyNames(investProject));
         existing.setUpdateBy(ShiroUtils.getLoginName());
         existing.setUpdateTime(new Date());
@@ -130,8 +139,20 @@ public class InvestProjectServiceImpl implements IInvestProjectService
     }
 
     @Override
-    public int deleteInvestmentProjectByIds(String ids)
+    @DataScope(deptAlias = "i", userAlias = "i")
+    public int deleteInvestmentProjectByIds(InvestProject investProject)
     {
+        // 越权守卫：逐个校验 ID 是否在本部门（数据权限范围）内，任一越权即整批拒绝
+        String ids = (String) investProject.getParams().get("ids");
+        String[] idArray = Convert.toStrArray(ids);
+        for (String idStr : idArray)
+        {
+            investProject.setId(Long.valueOf(idStr));
+            if (investProjectMapper.selectInvestmentProjectByIdAuth(investProject) == null)
+            {
+                throw new ServiceException("您没有该数据的权限，请联系管理员添加权限");
+            }
+        }
         return investProjectMapper.deleteInvestmentProjectByIds(Convert.toStrArray(ids));
     }
 

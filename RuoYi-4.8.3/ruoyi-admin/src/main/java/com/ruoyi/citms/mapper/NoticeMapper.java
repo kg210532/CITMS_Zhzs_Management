@@ -16,6 +16,9 @@ public interface NoticeMapper
     /** 详情 */
     Notice selectNoticeById(Long id);
 
+    /** 详情（带部门级数据权限，供 IDOR 修复的越权守卫使用） */
+    Notice selectNoticeByIdAuth(Notice notice);
+
     /** 按 notice_id 查询（导入/去重用） */
     Notice selectNoticeByNoticeId(String noticeId);
 

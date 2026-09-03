@@ -50,6 +50,14 @@
         WHERE i.id = #{id} AND i.is_deleted = 0
     </select>
 
+    <!-- IDOR 修复：按 ID 的部门级授权查询，dataScope 由 @DataScope 切面注入 -->
+    <select id="selectNoticeByIdAuth" parameterType="com.ruoyi.citms.domain.Notice" resultMap="NoticeResult">
+        SELECT <include refid="Base_Column_List"/>
+        FROM citms_notice i
+        WHERE i.id = #{id} AND i.is_deleted = 0
+        ${params.dataScope}
+    </select>
+
     <select id="selectNoticeByNoticeId" parameterType="String" resultMap="NoticeResult">
         SELECT <include refid="Base_Column_List"/>
         FROM citms_notice i

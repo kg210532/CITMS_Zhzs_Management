@@ -58,7 +58,9 @@ public class InvestProjectController extends BaseController
     @GetMapping("/{id}")
     public AjaxResult getInfo(@PathVariable("id") Long id)
     {
-        return AjaxResult.success(investProjectService.selectInvestmentProjectById(id));
+        InvestProject investProject = new InvestProject();
+        investProject.setId(id);
+        return AjaxResult.success(investProjectService.selectInvestmentProjectById(investProject));
     }
 
     /** 新增 */
@@ -85,7 +87,9 @@ public class InvestProjectController extends BaseController
     @PostMapping("/remove")
     public AjaxResult remove(@RequestParam("ids") String ids)
     {
-        return toAjax(investProjectService.deleteInvestmentProjectByIds(ids));
+        InvestProject investProject = new InvestProject();
+        investProject.getParams().put("ids", ids);
+        return toAjax(investProjectService.deleteInvestmentProjectByIds(investProject));
     }
 
     /** 导出 */

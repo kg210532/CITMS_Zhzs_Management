@@ -47,7 +47,9 @@ public class AuditController extends BaseController
     @GetMapping("/{id}")
     public AjaxResult getInfo(@PathVariable("id") Long id)
     {
-        return AjaxResult.success(auditService.selectAuditById(id));
+        AuditRecord auditRecord = new AuditRecord();
+        auditRecord.setId(id);
+        return AjaxResult.success(auditService.selectAuditById(auditRecord));
     }
 
     @RequiresPermissions("citms:audit:report")
@@ -71,7 +73,9 @@ public class AuditController extends BaseController
     @PostMapping("/remove")
     public AjaxResult remove(@RequestParam("ids") String ids)
     {
-        return toAjax(auditService.deleteAuditByIds(ids));
+        AuditRecord auditRecord = new AuditRecord();
+        auditRecord.getParams().put("ids", ids);
+        return toAjax(auditService.deleteAuditByIds(auditRecord));
     }
 
     @RequiresPermissions("citms:audit:report")

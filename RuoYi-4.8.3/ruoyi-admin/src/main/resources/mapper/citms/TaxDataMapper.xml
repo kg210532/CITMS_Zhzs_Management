@@ -42,6 +42,13 @@
         where i.id = #{id} and i.is_deleted = 0
     </select>
 
+    <!-- IDOR 修复：按 ID 的部门级授权查询，dataScope 由 @DataScope 切面注入 -->
+    <select id="selectTaxDataByIdAuth" parameterType="com.ruoyi.citms.domain.TaxData" resultMap="TaxDataResult">
+        <include refid="selectTaxDataVo"/>
+        where i.id = #{id} and i.is_deleted = 0
+        ${params.dataScope}
+    </select>
+
     <select id="selectTaxDataByTriple" resultMap="TaxDataResult">
         <include refid="selectTaxDataVo"/>
         where i.tax_id_number = #{taxIdNumber}

@@ -37,9 +37,15 @@ public class AuditServiceImpl implements IAuditService
     }
 
     @Override
-    public AuditRecord selectAuditById(Long id)
+    @DataScope(deptAlias = "i", userAlias = "i")
+    public AuditRecord selectAuditById(AuditRecord auditRecord)
     {
-        return auditMapper.selectAuditById(id);
+        AuditRecord record = auditMapper.selectAuditByIdAuth(auditRecord);
+        if (record == null)
+        {
+            throw new ServiceException("您没有该数据的权限，请联系管理员添加权限");
+        }
+        return record;
     }
 
     @Override
@@ -103,8 +109,20 @@ public class AuditServiceImpl implements IAuditService
     }
 
     @Override
-    public int deleteAuditByIds(String ids)
+    @DataScope(deptAlias = "i", userAlias = "i")
+    public int deleteAuditByIds(AuditRecord auditRecord)
     {
+        // 越权守卫：逐个校验 ID 是否在本部门（数据权限范围）内，任一越权即整批拒绝
+        String ids = (String) auditRecord.getParams().get("ids");
+        String[] idArray = Convert.toStrArray(ids);
+        for (String idStr : idArray)
+        {
+            auditRecord.setId(Long.valueOf(idStr));
+            if (auditMapper.selectAuditByIdAuth(auditRecord) == null)
+            {
+                throw new ServiceException("您没有该数据的权限，请联系管理员添加权限");
+            }
+        }
         // 仅逻辑删除未审批通过的记录（APPROVED 在 SQL 层被排除）
         return auditMapper.deleteAuditByIds(Convert.toLongArray(ids));
     }
