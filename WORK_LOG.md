@@ -333,7 +333,7 @@
 - **改动文件**：6 模块 Service 实现层（Land/Tax/Notice/Invest/Construction/Audit）select/update/delete 三处守卫；Notice publish/withdraw、Audit submit/pass/reject 状态机 + 禁审本人；6 个 Controller 适配新签名（getInfo 传实体、remove 传 params.ids）；新增 Mapper `selectXxxByIdAuth`（XML 带 `${params.dataScope}`）。
 - **E2E 实锤**（`e2e_idor_test.py`，仅标准库）：reporter1(dept 2031, scope=5) 跨部门 GET/edit/remove land&notice 均返回 `code=500 您没有该数据的权限`；admin_citms(dept 200, scope=1) 同部门正常；auditor1 自审被 `不能审核本人提交的申请` 拦截。RESULT: PASS（7 项）。
 - **关键约定（踩坑）**：① 成功响应码是 0 非 200（`AjaxResult.Type.SUCCESS(0)`）；② RuoYi 非分离版靠 `X-Requested-With: XMLHttpRequest` 区分 AJAX，异常带该头返回 JSON、不带返回 HTML 错误页；③ 演示账号 reporter1 持有 `citms:land:report`（能进 edit/remove 接口），故其 edit/remove 被**数据权限守卫**拦截而非功能权限。
-- **交付**：本地 commit `e146b5e`（31 files, +489/-74）+ 标签 `v0.4-idor-fix`（**未 push**，按约定验收后 push）。8080 后端现以默认配置（验证码开启）运行修复版 jar。
+- **交付**：本地 commit `e146b5e`（31 files, +489/-74）+ 标签 `v0.4-idor-fix`（已推 GitHub 私有库 master 与 tag）。8080 后端现以默认配置（验证码开启）运行修复版 jar。
 - **账号权限速查**：reporter1(dept 2031, scope=5 仅本人) 持 `:list`/`:report`；admin_citms/auditor1/analyst1(dept 200, scope=1) 全可见；leader1(dept 203, scope=4 本部门及子)；viewer1(dept 201, scope=3 仅本部门)。密码均 admin123（哈希 `MD5(loginName+password+salt)`）。
 
 ### IDOR 修复收尾 · Audit edit 跨部门编辑缺口补齐（已完成 ✅）— 2026-09-03
@@ -343,5 +343,5 @@
 - **submit/pass/reject 维持原设计**：经 `Long id` + 状态机 + 禁审本人，属跨部门的审核工作流（审核员 scope=1 需处理他部门记录），非 read/edit 越权，**不改**。
 - **E2E 全绿（9 项）**：`e2e_idor_test.py` 新增 `test_audit_edit_idor`——reporter1 编辑他部门 audit 记录 → `code=500 您没有该数据的权限`（拦截成功）；admin_citms 同操作 → `code=0 操作成功`（放行正常）。其余原 7 项（land/notice 的 GET/REMOVE + admin 对照 + auditor1 自审）保持 PASS。
 - **验证链**：`/tmp` 副本 `mvn -o clean package -DskipTests` 全量重建（避开沙箱对仓库 `.git` 写限制）→ 抽取 class 确认 `@DataScope` 常量与 `selectAuditByIdAuth` 引用入字节码 → 以关闭验证码的测试 jar 跑 E2E（纯 JVM 参数/yml 临时改，交付 jar 保持 `captchaEnabled: true`）→ 全绿后把修复版 jar 同步回仓库 `target/` 并以默认配置（验证码开）在 8080 重启，自检空验证码登录返回 `验证码错误` 即默认态正确。
-- **交付**：本地新增 commit（fix: 补齐 Audit edit 数据权限守卫）+ 标签 `v0.4-idor-fix` 前移指向新 HEAD（**仍未 push**，等你 review 后决定是否推 GitHub）。8080 现以默认配置（验证码开启）运行修复版 jar。
+- **交付**：本地新增 commit `adaf96e`（fix: 补齐 Audit edit 数据权限守卫）+ 标签 `v0.4-idor-fix` 前移指向新 HEAD（已推 GitHub 私有库 master `1483c3c..adaf96e` 与 tag）。8080 现以默认配置（验证码开启）运行修复版 jar。
 - **遗留环境事项**：`git` 操作在沙箱中写 `.git` 受 `Operation not permitted`，每次 git 命令后须 `find .git -name '*.lock' -delete` 清理 `index.lock` 残留（外部 `rm` 可删、git 内部 unlink 被拒）；后台 java 进程偶被沙箱回收，长驻需用 `run_in_background` 直接托管。
