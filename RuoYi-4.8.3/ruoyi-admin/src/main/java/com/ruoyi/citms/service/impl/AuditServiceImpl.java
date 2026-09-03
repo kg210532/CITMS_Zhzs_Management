@@ -76,12 +76,14 @@ public class AuditServiceImpl implements IAuditService
     }
 
     @Override
+    @DataScope(deptAlias = "i", userAlias = "i")
     public int updateAudit(AuditRecord auditRecord)
     {
-        AuditRecord existing = auditMapper.selectAuditById(auditRecord.getId());
+        // 越权守卫：仅可编辑本部门（数据权限范围内）的记录，否则抛异常拦截
+        AuditRecord existing = auditMapper.selectAuditByIdAuth(auditRecord);
         if (existing == null)
         {
-            return 0;
+            throw new ServiceException("您没有该数据的权限，请联系管理员添加权限");
         }
         if (auditRecord.getBusinessId() != null)
         {

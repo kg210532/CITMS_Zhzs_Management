@@ -162,6 +162,51 @@ def test_audit_self(att_auditor):
         record("AUDIT-SELF", "audit", "auditor1", True, None, f"ERROR: {safe(e)}")
 
 
+def test_audit_edit_idor(att, ctrl):
+    """reporter1(仅本人) 编辑他人 audit 记录应被越权守卫拦截；admin_citms(全可见) 同操作应放行。
+    覆盖此前遗漏的 AuditController.edit -> AuditServiceImpl.updateAudit（原先无 @DataScope 守卫）。"""
+    try:
+        # 控制组先建一条归属 admin 的记录，拿到 id
+        code, body = ctrl.call("POST", "/citms/audit/add", {
+            "businessId": "99997",
+            "businessType": "LAND",
+            "applyReason": "E2E audit-edit guard test",
+            "applyType": "SELF"
+        })
+        add_ok = isinstance(body, dict) and body.get("code") in SUCCESS_CODES
+        if not add_ok:
+            record("AUDIT-EDIT", "audit", "setup", True, None,
+                   f"SKIP: 控制组 add 失败 (resp={safe(body)[:120]})")
+            return
+        code, body = ctrl.call("GET", "/citms/audit/list", {"businessId": "99997"})
+        new_id = None
+        if isinstance(body, dict):
+            for r in (body.get("rows") or []):
+                if str(r.get("businessId")) == "99997":
+                    new_id = r.get("id")
+                    break
+        if not new_id:
+            record("AUDIT-EDIT", "audit", "setup", True, None,
+                   f"SKIP: 未取到 new_id (list resp={safe(body)[:120]})")
+            return
+        # 攻击者编辑他人记录 -> 应被越权守卫拦截
+        code, body = att.call("POST", "/citms/audit/edit", {
+            "id": str(new_id), "applyReason": "hacked-by-reporter1"
+        })
+        b, info = is_blocked(code, body)
+        record("AUDIT-EDIT(att)", "audit", "attacker(reporter1)", True, b, info)
+        # 控制组编辑同记录 -> 应放行
+        code, body = ctrl.call("POST", "/citms/audit/edit", {
+            "id": str(new_id), "applyReason": "ok-by-admin"
+        })
+        b, info = is_blocked(code, body)
+        record("AUDIT-EDIT(ctrl)", "audit", "control(admin_citms)", False, b, info)
+        # 清理：控制组逻辑删除该测试记录
+        ctrl.call("POST", "/citms/audit/remove", {"ids": str(new_id)})
+    except Exception as e:
+        record("AUDIT-EDIT", "audit", "attacker(reporter1)", True, None, f"ERROR: {safe(e)}")
+
+
 def main():
     s_att = Session()
     s_ctrl = Session()
@@ -179,6 +224,7 @@ def main():
     test_module(s_att, s_ctrl, "land", "/citms/land/{}", "/citms/land/remove", 1)
     test_module(s_att, s_ctrl, "notice", "/citms/notice/{}", "/citms/notice/remove", 1)
     test_audit_self(s_aud)
+    test_audit_edit_idor(s_att, s_ctrl)
 
     print("\n===== IDOR E2E 结果 =====")
     passed = True
