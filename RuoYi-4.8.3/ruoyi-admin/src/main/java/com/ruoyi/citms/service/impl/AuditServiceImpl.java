@@ -1,16 +1,24 @@
 package com.ruoyi.citms.service.impl;
 
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONObject;
 import com.ruoyi.common.annotation.DataScope;
 import com.ruoyi.common.core.text.Convert;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.ShiroUtils;
 import com.ruoyi.common.utils.StringUtils;
+import com.ruoyi.citms.domain.AuditChangeDetail;
+import com.ruoyi.citms.domain.AuditFieldMeta;
 import com.ruoyi.citms.domain.AuditRecord;
+import com.ruoyi.citms.mapper.AuditChangeDetailMapper;
 import com.ruoyi.citms.mapper.AuditMapper;
 import com.ruoyi.citms.service.IAuditService;
 
@@ -28,6 +36,12 @@ public class AuditServiceImpl implements IAuditService
 {
     @Autowired
     private AuditMapper auditMapper;
+
+    @Autowired
+    private AuditChangeDetailMapper auditChangeDetailMapper;
+
+    @Autowired
+    private AuditFieldRegistry auditFieldRegistry;
 
     @Override
     @DataScope(deptAlias = "i", userAlias = "i")
@@ -101,6 +115,10 @@ public class AuditServiceImpl implements IAuditService
         {
             existing.setChangeDetail(auditRecord.getChangeDetail());
         }
+        if (auditRecord.getProposedData() != null)
+        {
+            existing.setProposedData(auditRecord.getProposedData());
+        }
         if (StringUtils.isNotEmpty(auditRecord.getApplyType()))
         {
             existing.setApplyType(auditRecord.getApplyType());
@@ -129,7 +147,12 @@ public class AuditServiceImpl implements IAuditService
         return auditMapper.deleteAuditByIds(Convert.toLongArray(ids));
     }
 
+    /**
+     * 提交（P4）：DRAFT -> PENDING，并冻结逐字段前后值。
+     * 加事务：状态变更与变更明细落库必须原子，避免「已提交但无对比数据」。
+     */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public int submit(Long id)
     {
         AuditRecord existing = auditMapper.selectAuditById(id);
@@ -145,10 +168,20 @@ public class AuditServiceImpl implements IAuditService
         existing.setApplyTime(new Date());
         existing.setUpdateBy(ShiroUtils.getLoginName());
         existing.setUpdateTime(new Date());
-        return auditMapper.updateAudit(existing);
+        int rows = auditMapper.updateAudit(existing);
+        // P4 审核引擎：提交瞬间冻结「旧值(业务表当前值) + 新值(proposed_data)」，
+        // 逐字段写入 citms_audit_change_detail（is_effective=0），供审核页前后对比。
+        computeAndStoreDiff(existing);
+        return rows;
     }
 
+    /**
+     * 审核通过（P4 核心）：PENDING -> APPROVED，并把新值写回业务主表。
+     * 加事务：状态变更与主表写回必须原子——否则会出现「审核已通过但主表未变」，
+     * 直接违背 P4 验收标准（通过前不变、通过后才变）。写回失败时整体回滚。
+     */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public int pass(Long id)
     {
         AuditRecord existing = auditMapper.selectAuditById(id);
@@ -171,7 +204,10 @@ public class AuditServiceImpl implements IAuditService
         existing.setAuditTime(new Date());
         existing.setUpdateBy(ShiroUtils.getLoginName());
         existing.setUpdateTime(new Date());
-        return auditMapper.updateAudit(existing);
+        int rows = auditMapper.updateAudit(existing);
+        // P4 核心：审核通过「之后」才把新值写回业务主表；在此之前主表始终保持不变。
+        writeBackOnPass(existing);
+        return rows;
     }
 
     @Override
@@ -203,5 +239,132 @@ public class AuditServiceImpl implements IAuditService
         existing.setUpdateBy(ShiroUtils.getLoginName());
         existing.setUpdateTime(new Date());
         return auditMapper.updateAudit(existing);
+    }
+
+    @Override
+    public List<AuditFieldMeta> getAuditFields(String businessType)
+    {
+        return auditFieldRegistry.getFields(businessType);
+    }
+
+    @Override
+    public List<AuditChangeDetail> getChangeDetails(String auditId)
+    {
+        return auditChangeDetailMapper.selectByAuditId(auditId);
+    }
+
+    /**
+     * 提交时冻结并存储逐字段前后值（diff 引擎）。
+     *
+     * <p>旧值取业务主表当前值（ADD 类业务行尚不存在，旧值记空）；
+     * 新值取申请人提交的 proposed_data。仅记录发生变化的字段。</p>
+     */
+    private void computeAndStoreDiff(AuditRecord record)
+    {
+        Map<String, String> newValues = parseProposedData(record.getProposedData());
+        if (newValues.isEmpty())
+        {
+            return;
+        }
+        List<AuditFieldMeta> fields = auditFieldRegistry.getFields(record.getBusinessType());
+        if (fields.isEmpty())
+        {
+            return;
+        }
+        Map<String, String> oldValues = "UPDATE".equals(record.getApplyType())
+                ? auditFieldRegistry.currentValues(record.getBusinessType(), record.getBusinessId())
+                : new HashMap<String, String>();
+        Date now = new Date();
+        for (AuditFieldMeta meta : fields)
+        {
+            // 只处理申请人明确提交的字段：未提交的字段视为「不变更」，
+            // 绝不能默认成空串——否则会被误判为「把该字段清空」写入变更明细（P4 实测修复）。
+            if (!newValues.containsKey(meta.getName()))
+            {
+                continue;
+            }
+            String oldVal = oldValues.containsKey(meta.getName()) ? oldValues.get(meta.getName()) : "";
+            String newVal = newValues.get(meta.getName());
+            if (oldVal == null)
+            {
+                oldVal = "";
+            }
+            if (newVal == null)
+            {
+                newVal = "";
+            }
+            if (oldVal.trim().equals(newVal.trim()))
+            {
+                continue;
+            }
+            AuditChangeDetail detail = new AuditChangeDetail();
+            detail.setAuditId(record.getAuditId());
+            detail.setFieldName(meta.getName());
+            detail.setFieldLabel(meta.getLabel());
+            detail.setOldValue(oldVal);
+            detail.setNewValue(newVal);
+            // 展示值先与原始值一致；字典字段由前端按 field meta 的 dictType 用 dict-tag 翻译
+            detail.setOldDisplay(oldVal);
+            detail.setNewDisplay(newVal);
+            detail.setIsEffective(0);
+            detail.setCreateTime(now);
+            auditChangeDetailMapper.insertAuditChangeDetail(detail);
+        }
+    }
+
+    /**
+     * 审核通过后的主表写回（P4 验收要点：通过前主表不变、通过后才变）。
+     *
+     * <p>仅处理 UPDATE 类：ADD 类业务主表行尚不存在，自动建行需生成业务编号等
+     * 模块特有逻辑，超出 P4 最小闭环，留待 P10；ADD 的变更明细仍会记录（旧值为空）。</p>
+     */
+    private void writeBackOnPass(AuditRecord record)
+    {
+        if (!"UPDATE".equals(record.getApplyType()))
+        {
+            return;
+        }
+        if (record.getBusinessId() == null || StringUtils.isEmpty(record.getBusinessType()))
+        {
+            return;
+        }
+        Map<String, String> newValues = parseProposedData(record.getProposedData());
+        if (newValues.isEmpty())
+        {
+            return;
+        }
+        if (auditFieldRegistry.getFields(record.getBusinessType()).isEmpty())
+        {
+            throw new ServiceException("该业务类型未登记可审核字段，无法写回：" + record.getBusinessType());
+        }
+        auditFieldRegistry.applyChanges(record.getBusinessType(), record.getBusinessId(), newValues, ShiroUtils.getLoginName());
+        // 主表已写回，变更明细置为已生效
+        auditChangeDetailMapper.updateEffectiveByAuditId(record.getAuditId());
+    }
+
+    /** 解析申请人提交的 proposed_data（JSON: {字段名: 新值}）为字符串 Map */
+    private Map<String, String> parseProposedData(String proposedData)
+    {
+        Map<String, String> map = new HashMap<String, String>();
+        if (StringUtils.isEmpty(proposedData))
+        {
+            return map;
+        }
+        try
+        {
+            JSONObject json = JSON.parseObject(proposedData);
+            if (json != null)
+            {
+                for (Map.Entry<String, Object> entry : json.entrySet())
+                {
+                    map.put(entry.getKey(), entry.getValue() == null ? "" : String.valueOf(entry.getValue()));
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            // proposed_data 非法 JSON 时不阻断审核流程，仅缺失逐字段明细
+        }
+        return map;
     }
 }

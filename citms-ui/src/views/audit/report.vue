@@ -83,12 +83,12 @@
     </el-card>
 
     <!-- 新增/编辑弹窗 -->
-    <el-dialog :title="dialogTitle" v-model="dialogVisible" width="780px" @closed="resetForm" append-to-body>
+    <el-dialog :title="dialogTitle" v-model="dialogVisible" width="880px" @closed="resetForm" append-to-body>
       <el-form :model="form" ref="formRef" :rules="rules" label-width="120px">
         <el-row :gutter="16">
           <el-col :span="12">
             <el-form-item label="业务类型" prop="businessType">
-              <el-select v-model="form.businessType" placeholder="请选择" style="width:100%">
+              <el-select v-model="form.businessType" placeholder="请选择" style="width:100%" @change="onBusinessTypeChange">
                 <el-option v-for="d in citms_business_type" :key="d.value" :label="d.label" :value="d.value" />
               </el-select>
             </el-form-item>
@@ -102,17 +102,46 @@
           </el-col>
           <el-col :span="12">
             <el-form-item label="业务ID" prop="businessId">
-              <el-input v-model.number="form.businessId" type="number" placeholder="关联业务内部ID" />
+              <el-input v-model.number="form.businessId" type="number" placeholder="变更类请填主表内部主键" />
             </el-form-item>
           </el-col>
           <el-col :span="24">
             <el-form-item label="申请原因" prop="applyReason">
-              <el-input v-model="form.applyReason" type="textarea" :rows="3" placeholder="请输入申请原因" />
+              <el-input v-model="form.applyReason" type="textarea" :rows="2" placeholder="请输入申请原因" />
             </el-form-item>
           </el-col>
+
+          <!-- P4：按业务类型动态渲染「逐字段新值」，作为 diff 与审核通过写回的数据源 -->
+          <el-col :span="24">
+            <el-divider content-position="left">变更字段（新值）</el-divider>
+          </el-col>
+          <el-col v-if="!fieldOptions.length" :span="24">
+            <el-alert type="info" :closable="false" show-icon
+              title="请先选择业务类型。若该类型未登记可审核字段，则只需填写下方「变更明细」文字说明。" />
+          </el-col>
+          <template v-for="f in fieldOptions" :key="f.name">
+            <el-col :span="12">
+              <el-form-item :label="f.label">
+                <el-select v-if="f.dictType" v-model="proposedValues[f.name]"
+                  :placeholder="'请选择' + f.label" clearable style="width:100%">
+                  <el-option v-for="d in (dictMap[f.dictType] || [])" :key="d.dictValue"
+                    :label="d.dictLabel" :value="d.dictValue" />
+                </el-select>
+                <el-select v-else-if="f.type === 'BOOLEAN'" v-model="proposedValues[f.name]"
+                  placeholder="请选择" clearable style="width:100%">
+                  <el-option label="是" value="1" />
+                  <el-option label="否" value="0" />
+                </el-select>
+                <el-input v-else v-model="proposedValues[f.name]"
+                  :placeholder="'请输入' + f.label" clearable />
+              </el-form-item>
+            </el-col>
+          </template>
+
           <el-col :span="24">
             <el-form-item label="变更明细" prop="changeDetail">
-              <el-input v-model="form.changeDetail" type="textarea" :rows="4" placeholder="ADD/UPDATE 类申请请填写具体变更内容" />
+              <el-input v-model="form.changeDetail" type="textarea" :rows="3"
+                placeholder="补充说明（可选）；上方字段级新值会自动生成前后对比" />
             </el-form-item>
           </el-col>
         </el-row>
@@ -137,8 +166,8 @@
       </template>
     </el-dialog>
 
-    <!-- 明细弹窗 -->
-    <el-dialog title="审核记录明细" v-model="detailVisible" width="720px" append-to-body>
+    <!-- 明细弹窗（P4：接入 ChangeCompare 前后对比） -->
+    <el-dialog title="审核记录明细" v-model="detailVisible" width="860px" append-to-body>
       <el-descriptions :column="2" border>
         <el-descriptions-item label="审核编号">{{ detail.auditId }}</el-descriptions-item>
         <el-descriptions-item label="状态"><dict-tag type="citms_audit_status" :value="detail.status" /></el-descriptions-item>
@@ -157,6 +186,9 @@
         <el-descriptions-item label="审核时间">{{ detail.auditTime || '-' }}</el-descriptions-item>
         <el-descriptions-item label="审核意见" :span="2">{{ detail.auditOpinion || '-' }}</el-descriptions-item>
       </el-descriptions>
+
+      <el-divider content-position="left">变更前后对比</el-divider>
+      <change-compare :changes="detailChanges" :field-meta="detailFieldMeta" />
     </el-dialog>
   </div>
 </template>
@@ -165,10 +197,13 @@
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useDict } from '@/composables/useDict'
+import ChangeCompare from '@/components/ChangeCompare.vue'
 import {
   listAudit, getAudit, addAudit, editAudit, removeAudit,
-  submitAudit, passAudit, rejectAudit, exportAudit
+  submitAudit, passAudit, rejectAudit, exportAudit,
+  getAuditFields, getChangeDetails
 } from '@/api/audit'
+import { getDictByType } from '@/api/dict'
 
 const { citms_business_type, citms_apply_type, citms_audit_status, citms_audit_result } =
   useDict('citms_business_type', 'citms_apply_type', 'citms_audit_status', 'citms_audit_result')
@@ -184,9 +219,20 @@ const dialogTitle = ref('新增申请')
 const isEdit = ref(false)
 const formRef = ref(null)
 
+// P4：某业务类型下可参与审核比对的字段元信息；proposedValues 为「字段名 -> 新值」
+const fieldOptions = ref([])
+const proposedValues = reactive({})
+const dictMap = reactive({})
+
 const defaultForm = () => ({
-  id: undefined, businessType: 'TAX', applyType: 'ADD', businessId: undefined,
-  applyReason: '', changeDetail: ''
+  id: undefined,
+  businessType: 'TAX',
+  // P4 写回聚焦 UPDATE（"主表通过前不变、通过后才变"的核心场景）；ADD 仅记录明细、不自动建主表行
+  applyType: 'UPDATE',
+  businessId: undefined,
+  applyReason: '',
+  changeDetail: '',
+  proposedData: ''
 })
 const form = reactive(defaultForm())
 const rules = {
@@ -208,6 +254,8 @@ const rejectRules = {
 
 const detailVisible = ref(false)
 const detail = reactive({})
+const detailChanges = ref([])
+const detailFieldMeta = ref({})
 
 function getList() {
   loading.value = true
@@ -223,29 +271,90 @@ function resetQuery() {
   handleQuery()
 }
 
+/** 加载某业务类型可参与审核比对的字段，并按需加载其字典选项 */
+function loadFields(businessType) {
+  if (!businessType) {
+    fieldOptions.value = []
+    return
+  }
+  getAuditFields(businessType).then((res) => {
+    fieldOptions.value = res.data || []
+    const types = []
+    fieldOptions.value.forEach((f) => {
+      if (f.dictType && types.indexOf(f.dictType) === -1) types.push(f.dictType)
+    })
+    types.forEach((t) => {
+      if (!dictMap[t]) loadDict(t)
+    })
+  })
+}
+
+function loadDict(dictType) {
+  getDictByType(dictType).then((res) => {
+    dictMap[dictType] = res.data || []
+  })
+}
+
+/** 切换业务类型：清空已填新值（不同业务字段不同，旧值无意义） */
+function onBusinessTypeChange(val) {
+  Object.keys(proposedValues).forEach((k) => { delete proposedValues[k] })
+  loadFields(val)
+}
+
+/** 把后端 proposed_data(JSON 字符串) 还原为表单对象 */
+function applyProposedData(json) {
+  Object.keys(proposedValues).forEach((k) => { delete proposedValues[k] })
+  if (!json) return
+  try {
+    const obj = JSON.parse(json)
+    if (obj && typeof obj === 'object') {
+      Object.keys(obj).forEach((k) => { proposedValues[k] = obj[k] })
+    }
+  } catch (e) {
+    // 非法 JSON：忽略，按空处理
+  }
+}
+
 function handleAdd() {
   isEdit.value = false
   dialogTitle.value = '新增申请'
+  Object.keys(proposedValues).forEach((k) => { delete proposedValues[k] })
   dialogVisible.value = true
 }
+
 function handleEdit(row) {
   isEdit.value = true
   dialogTitle.value = '编辑申请'
   getAudit(row.id).then((res) => {
     Object.assign(form, defaultForm(), res.data || {})
+    applyProposedData((res.data && res.data.proposedData) || '')
+    loadFields(form.businessType)
     dialogVisible.value = true
   })
 }
+
 function resetForm() {
   Object.assign(form, defaultForm())
+  fieldOptions.value = []
+  Object.keys(proposedValues).forEach((k) => { delete proposedValues[k] })
   formRef.value && formRef.value.clearValidate()
 }
+
 function submitForm() {
   formRef.value.validate((valid) => {
     if (!valid) return
     submitting.value = true
+    // 只提交非空新值，减少无意义的 diff 噪声
+    const pd = {}
+    Object.keys(proposedValues).forEach((k) => {
+      const v = proposedValues[k]
+      if (v !== '' && v !== null && v !== undefined) pd[k] = v
+    })
+    const payload = Object.assign({}, form, {
+      proposedData: Object.keys(pd).length ? JSON.stringify(pd) : ''
+    })
     const api = isEdit.value ? editAudit : addAudit
-    api({ ...form }).then(() => {
+    api(payload).then(() => {
       ElMessage.success(isEdit.value ? '修改成功' : '新增成功')
       dialogVisible.value = false
       getList()
@@ -256,17 +365,36 @@ function submitForm() {
 function handleDetail(row) {
   getAudit(row.id).then((res) => {
     Object.assign(detail, res.data || {})
+    detailChanges.value = []
+    detailFieldMeta.value = {}
     detailVisible.value = true
+    if (detail.auditId) {
+      getChangeDetails(detail.auditId).then((r) => { detailChanges.value = r.data || [] })
+    }
+    if (detail.businessType) {
+      loadDetailFieldMeta(detail.businessType)
+    }
   })
 }
+
+function loadDetailFieldMeta(businessType) {
+  getAuditFields(businessType).then((res) => {
+    const map = {}
+    ;(res.data || []).forEach((f) => {
+      map[f.name] = { label: f.label, dictType: f.dictType, type: f.type }
+    })
+    detailFieldMeta.value = map
+  })
+}
+
 function handleSubmit(row) {
-  ElMessageBox.confirm(`确认提交审核申请「${row.auditId}」？提交后进入待审核状态。`, '提示', { type: 'warning' })
+  ElMessageBox.confirm(`确认提交审核申请「${row.auditId}」？提交后进入待审核状态，并生成前后对比。`, '提示', { type: 'warning' })
     .then(() => submitAudit(row.id)).then(() => { ElMessage.success('已提交，等待审核'); getList() })
     .catch(() => {})
 }
 function handlePass(row) {
-  ElMessageBox.confirm(`确认审核通过「${row.auditId}」？`, '提示', { type: 'warning' })
-    .then(() => passAudit(row.id)).then(() => { ElMessage.success('已通过'); getList() })
+  ElMessageBox.confirm(`确认审核通过「${row.auditId}」？通过后变更将写回业务主表。`, '提示', { type: 'warning' })
+    .then(() => passAudit(row.id)).then(() => { ElMessage.success('已通过，变更已写回主表'); getList() })
     .catch(() => {})
 }
 function handleReject(row) {

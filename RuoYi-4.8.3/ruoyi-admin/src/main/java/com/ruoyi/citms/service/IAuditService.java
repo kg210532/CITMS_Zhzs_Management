@@ -1,6 +1,8 @@
 package com.ruoyi.citms.service;
 
 import java.util.List;
+import com.ruoyi.citms.domain.AuditChangeDetail;
+import com.ruoyi.citms.domain.AuditFieldMeta;
 import com.ruoyi.citms.domain.AuditRecord;
 
 /**
@@ -28,4 +30,17 @@ public interface IAuditService
 
     /** 审核驳回：PENDING -> REJECTED，audit_result=REJECT，意见须≥10字 */
     int reject(Long id, String opinion);
+
+    /**
+     * 取某业务类型下可参与审核比对的字段清单（供前端动态渲染「填写新值」表单）。
+     * P4 由 AuditFieldRegistry 硬编码提供，P10 改为读 citms_audit_key_field 配置表。
+     */
+    List<AuditFieldMeta> getAuditFields(String businessType);
+
+    /**
+     * 取某次审核的逐字段变更明细（前后值），供前端 ChangeCompare 对比展示。
+     *
+     * @param auditId 审核记录唯一标识（非内部主键）
+     */
+    List<AuditChangeDetail> getChangeDetails(String auditId);
 }

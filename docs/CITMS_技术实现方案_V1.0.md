@@ -6,6 +6,7 @@
 **技术底座：** RuoYi 4.8.3（已在本机部署并跑通）
 **开发模式：** Vibe Coding（AI 辅助独立开发，无专职开发人员、无需求方参与）
 **文档用途：** 可直接用于指导后续开发落地的执行手册
+**方案对齐：** 2026-09 已与落地工程逐项核对，偏差与更正见 **§0.4 实施偏差记录**（要点：业务表前缀实际为 `citms_` 非 `biz_`；业务代码落在 `ruoyi-admin` 模块；接口成功码为 `0`；新增依赖仅 Jsoup）
 
 ---
 
@@ -62,10 +63,89 @@
 > ⚠️ **两个非常规点，务必记住：**
 > 1. **MySQL 端口是 3307 不是 3306**（旧 MySQL 8 占用了 3306，已规避）。任何连接配置、AI 提示词里都要写 3307。
 > 2. **Spring Boot 4.0.3 下 jar 内 `server.port` 绑定异常**，端口配置已外置到 `ruoyi-admin/src/main/resources/config/application.properties`，启动时必须显式带 `--server.port=8080`。
+> 3. **与本方案 V1.0 的差异速记**：业务代码实际位于 `ruoyi-admin` 模块（非 `ruoyi-system`）；MyBatis 下划线转驼峰已关闭（自定义 SQL 必须显式 resultMap）；接口成功响应码为 `0`（非 200）；业务表前缀实际为 `citms_`（非 `biz_`）；新增依赖仅 Jsoup（未引 EasyExcel）。完整清单见 **§0.4 实施偏差记录**。
 
 ### 0.3 与上一轮方案的差异说明
 
 上一轮《技术架构方案》曾建议 MyBatis-Plus + Spring Security + Redis，那是面向"未来招标选型"的通用建议。**本文档已根据实际环境全面修正**：改为 MyBatis + Shiro + EhCache，并去掉 Redis 依赖。本文档优先级更高。
+
+---
+
+## 0.4 实施偏差记录（2026-09 与落地工程逐项核对）
+
+> 本章记录《技术实现方案 V1.0》在 2026-08～2026-09 实际落地过程中，与正文描述**不一致、且已确认的偏差**。所有 AI 编码与评审以「本章 + 正文红线」为准；本章优先级高于第 2～5 章中与之冲突的描述。已验证遵循的条目见 §0.4.10。
+
+### 0.4.1 业务表前缀：`biz_`（设计稿）→ `citms_`（实际部署）
+
+方案第 2.5 / 4.1 / 4.3 节按 `biz_xxx` 命名；实际建表脚本 `sql/p1_01_schema.sql` 全部使用 `citms_` 前缀。完整映射如下（★ 为前缀直换，☆ 为更名项）：
+
+| 方案设计名（文档第 4 章） | 实际部署表名 | 说明 |
+|---|---|---|
+| `biz_investment_project` | `citms_investment_project` | ★ |
+| `biz_construction_project` | `citms_construction_project` | ★ |
+| `biz_land_transfer` | `citms_land_transfer` | ★ |
+| `biz_tax_data` | `citms_tax_data` | ★（唯一约束 `(tax_id_number, tax_period, tax_type)` 三元组 `uk_tax_triple`） |
+| `biz_notice` | `citms_notice` | ★（替代若依 `sys_notice`） |
+| `biz_audit_record` | `citms_audit_record` | ★（已含 `dept_id`/`user_id`/`change_detail` 三列，见 §0.4.4） |
+| `biz_change_detail` | `citms_audit_change_detail` | ☆ 更名（加 `audit_` 前缀） |
+| `biz_key_field_config` | `citms_audit_key_field` | ☆ 更名 |
+| `biz_notice_receiver` | `citms_message_receiver` | ☆ 随公告改站内消息更名 |
+| `biz_notice_type` | （非独立表） | ☆ 实际为 `citms_notice.notice_type` 列 |
+| `biz_attachment` | `citms_attachment` | ★ |
+| `biz_recycle_bin` | `citms_recycle_bin` | ★ |
+| `biz_status_transition` | `citms_status_transition` | ★ |
+| `biz_import_task` | `citms_import_task` | ★ |
+| `biz_import_error` | `citms_import_error` | ★ |
+| `biz_message` | `citms_message` | ★ |
+| `biz_enterprise` | `citms_enterprise` | ★ |
+| `biz_holiday` | `citms_holiday` | ★ |
+| （文档未列） | `citms_biz_serial` | 实际新增的编号序列表，文档未规划 |
+
+> ⚠️ 因存在更名项，**不可**对文档做简单的 `biz_`→`citms_` 全局替换；凡第 4 章出现的 `biz_*` 名称，均按下表映射为实际 `citms_*` 名后再使用。
+
+### 0.4.2 业务代码落点：`ruoyi-system` → `ruoyi-admin`
+
+方案 2.4.1、附录 B.3 原写"在 `ruoyi-system` 模块下新建 `com.ruoyi.citms` 包"。实际全部新增业务代码（domain / service / mapper / controller）落在 **`ruoyi-admin` 模块**的 `com.ruoyi.citms.*` 包；Mapper XML 位于 `ruoyi-admin/src/main/resources/mapper/citms/`。
+
+原因：`ruoyi-admin` 是最终打包与启动模块，Controller 与 Shiro 配置需处于其 Spring 上下文中；这同样符合"不新建 Maven 模块"的红线。正文 2.4.1 与附录 B.3 已同步更正为 `ruoyi-admin`。
+
+### 0.4.3 MyBatis 下划线转驼峰已关闭（致命约束）
+
+实际 `ruoyi-admin/src/main/resources/mybatis/mybatis-config.xml` 中 `<setting name="mapUnderscoreToCamelCase" value="true"/>` **被注释关闭**，未开启。
+
+后果：MyBatis 不会自动把 `dept_id` 映射到 `deptId`。**所有自定义 SQL 必须写显式 `<resultMap>` 逐字段映射**，否则查出的字段全为 `null`。这是与原方案最大的隐性差异，凡新增 Mapper 缺 `resultMap` 一律视为缺陷。
+
+### 0.4.4 审核表实际结构（`citms_audit_record`）
+
+方案曾担忧该表"缺 `dept_id`/`user_id`/`change_detail` 三列"；经核对实际已含这三列（`dept_id`、`user_id`、`change_detail`），并含 `audit_status`、`submit_status` 等；不存在 `reject_count`/`is_timeout_notified`/`submit_time` 等冗余字段。结论：审核模块工作流所需字段已齐备，无需补列。
+
+### 0.4.5 新增依赖：仅 Jsoup，未引入 EasyExcel
+
+方案 2.3、R-2、A-3 原写"新增依赖只有 EasyExcel 和 Jsoup"。实际 `ruoyi-admin/pom.xml` 仅**新增 Jsoup**（富文本 XSS 白名单清洗）；导入导出复用若依原生 `ExcelUtil`（POI），**未引入 EasyExcel**。正文 2.3 依赖表、R-2、A-3 已同步更正为"仅 Jsoup"；红线 R-2 改为"禁止引入除 Jsoup 之外的新依赖"。
+
+### 0.4.6 接口成功响应码：`0`（非 200）
+
+若依 `AjaxResult` 成功码为 `AjaxResult.Type.SUCCESS(0)`；失败 `ERROR(500)`、未认证 `UNAUTHORIZED(401)`、无权限 `FORBIDDEN(403)`。方案 5.1.2、5.4 原写"200 成功"。正文 5.1.2 返回结构表、5.4 错误码表已更正成功码为 `0`。
+
+### 0.4.7 数据权限注解别名：业务表用 `i`（非 `d`/`u`）
+
+若依 `DataScopeAspect` 通过 `deptAlias`/`userAlias` 在 SQL 中拼接表别名；`sys_*` 表框架默认用 `d`/`u`。实际 `com.ruoyi.citms` 各 Service 统一 `@DataScope(deptAlias = "i", userAlias = "i")`，对应 XML 中主表别名须为 `i`（即 `FROM citms_xxx i`）。正文 5.1.4 已更正别名为 `i`。
+
+### 0.4.8 密码哈希公式（框架事实，务必知晓）
+
+RuoYi 4.8.3 非分离版的密码哈希 = `MD5(loginName + password + salt)`（含 loginName，单轮 MD5），位于 `SysPasswordService`。这与 RuoYi-Vue 的 Shiro `SimpleHash` 算法不同；**给多个用户"复用同一份密码哈希"会全部登录失败**，每个用户必须各自 `MD5(CONCAT(login_name, plain, salt))`。演示账号统一 `admin123`，由脚本按此公式逐用户生成。
+
+### 0.4.9 实施进度与 Git 标签
+
+- 已完成：P0 环境基线 / P1 数据库（18 表 + 19 字典 + 12 部门 + 6 角色 + 6 演示账号）/ P2 前端脚手架 / P3 五个业务切片（招商·建设·土地·税务·公告）/ IDOR 跨部门越权修复（含 Audit edit 收尾）。
+- 已推送 GitHub 私有库 `master`；标签 `v0.4-idor-fix` 指向 IDOR 修复提交。
+- 待办：Audit 审核模块完整工作流切片（建表已含所需字段，缺后端 / 前端 / 测试数据）。
+
+### 0.4.10 已验证遵循（无需改正文）
+
+- 前端 Vue3 全套选型（vue / element-plus / pinia / vue-router / axios / dayjs / vite）已落地，全部 `@RestController` 返回 JSON，无 Thymeleaf 业务页——与方案 2.2 一致。
+- Spring Boot 实际 `4.0.3`（根 `pom.xml`），与方案 0.2 一致。
+- 框架红线 R-1 / R-3～R-7 均未违反。
 
 ---
 
@@ -225,12 +305,12 @@
 | | Apache Shiro | 沿用 | 认证与授权 |
 | | Druid | 沿用 | 连接池 |
 | | EhCache | 沿用 | 缓存（**不用 Redis**） |
-| | EasyExcel | 3.3.x | **新增依赖**，用于导入导出 |
+| | EasyExcel | 3.3.x（未引入） | 规划用于导入导出，实际复用若依原生 `ExcelUtil`（POI），见 §0.4.5 |
 | | Jsoup | 1.17.x | **新增依赖**，用于富文本 XSS 白名单清洗 |
 | **数据库** | MySQL | **5.7.31 @ 3307** | 沿用 |
 | **构建** | Maven | 3.9.16 | 沿用 |
 
-> **新增依赖只有两个：EasyExcel 和 Jsoup。** 除此之外不得引入任何新依赖——这是红线之一（见 2.7）。
+> **新增依赖只有一个：Jsoup**（富文本 XSS 白名单清洗）。导入导出复用若依原生 `ExcelUtil`（POI），**未引入 EasyExcel**。除此之外不得引入任何新依赖——这是红线之一（见 2.7）。
 
 #### 2.3.1 开源协议确认（已核对）
 
@@ -244,13 +324,13 @@
 
 ### 2.4 目录结构与代码组织
 
-#### 2.4.1 后端：在 `ruoyi-system` 模块下新建 `com.ruoyi.citms` 包
+#### 2.4.1 后端：在 `ruoyi-admin` 模块下新建 `com.ruoyi.citms` 包
 
 **不新建 Maven 模块。** 理由：新建模块需要改根 `pom.xml` 和 `ruoyi-admin/pom.xml`，在 AI 编码无人评审的情况下，多一处构建改动就多一个故障点。包路径隔离（`com.ruoyi.citms.*`）已足够，将来要拆模块是 IDE 一键移动的事。
 
 ```
 RuoYi-4.8.3/
-└─ ruoyi-system/src/main/java/com/ruoyi/
+└─ ruoyi-admin/src/main/java/com/ruoyi/
    ├─ system/                 若依原生（只读，不改）
    └─ citms/                  ★ 本期全部新增代码
       ├─ common/              业务公共（常量、枚举、工具类）
@@ -312,15 +392,17 @@ RuoYi-4.8.3/
 | Mapper | `XxxMapper` + `XxxMapper.xml` | XML 放 `resources/mapper/citms/` 下 |
 | Domain | `Xxx` | 继承若依 `BaseEntity`（自带 createBy/createTime/updateBy/updateTime/params） |
 | 前端 API | `src/api/xxx.js` | 函数名 = 接口名 |
-| 数据库表 | `biz_xxx` / `sys_xxx` | 业务表用 `biz_` 前缀，与若依 `sys_` 区分 |
+| 数据库表 | `citms_xxx` / `sys_xxx` | 业务表统一 `citms_` 前缀（方案设计稿曾用 `biz_*`，实际部署名与更名项见 §0.4.1）；与若依 `sys_` 区分 |
 | 数据库字段 | 下划线命名 | 统一小写 + 下划线 |
+
+> ⚠️ **MyBatis 下划线转驼峰已关闭（致命约束）**：`mybatis-config.xml` 中 `mapUnderscoreToCamelCase` 被注释关闭。自定义 SQL **必须写显式 `<resultMap>` 逐字段映射**，否则查出的字段全为 `null`。这是与原方案最大的隐性差异之一，凡新增 Mapper 缺 `resultMap` 一律视为缺陷（详见 §0.4.3）。
 
 ### 2.6 与若依框架的边界约定（★ 红线，AI 不得违反）
 
 | # | 红线 | 原因 |
 |---|---|---|
 | R-1 | **禁止修改 `com.ruoyi.system`、`com.ruoyi.framework`、`com.ruoyi.common`、`com.ruoyi.quartz` 下的任何现有文件** | 一旦改动，若依升级与排障都会失控 |
-| R-2 | **禁止引入除 EasyExcel、Jsoup 之外的新依赖** | 依赖冲突是无人评审场景下最难排查的故障 |
+| R-2 | **禁止引入除 Jsoup 之外的新依赖** | 依赖冲突是无人评审场景下最难排查的故障（EasyExcel 实际未引入，导入导出复用若依 ExcelUtil） |
 | R-3 | **禁止改动 `application.yml`、`application-druid.yml`、`config/application.properties` 中的数据库与端口配置** | 环境已调通，改了就要重踩坑 |
 | R-4 | 需要扩展若依能力时，**用新增类 + 继承/组合的方式**，不修改原类 | 例：数据范围扩展新增切面，不改 `DataScopeAspect` |
 | R-5 | **数据库只增不改**：可新增表、新增字段，**不得修改或删除若依原生表（32 张）的既有字段** | 保护若依基线 |
@@ -516,7 +598,7 @@ WHERE (a.audit_status = 'AS_PENDING')                              -- 全局可�
 
 ### 4.1 设计约定
 
-1. **命名**：业务表统一 `biz_` 前缀，与若依 `sys_`/`gen_`/`qrtz_` 区分，一眼可辨。
+1. **命名**：业务表统一 `citms_` 前缀（方案设计稿曾写 `biz_*`，实际部署名见 §0.4.1），与若依 `sys_`/`gen_`/`qrtz_` 区分，一眼可辨。
 2. **公共字段**：每张业务表除主键外，必须包含：
 
 | 字段 | 类型 | 说明 |
@@ -829,7 +911,7 @@ biz_audit_record ──< biz_change_detail                       （审核单 1:
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `code` | int | 200 成功 / 500 失败 / 401 未认证 / 403 无权限 |
+| `code` | int | 0 成功 / 500 失败 / 401 未认证 / 403 无权限 |
 | `msg` | string | 提示信息 |
 | `data` | object | 业务数据 |
 
@@ -849,7 +931,7 @@ biz_audit_record ──< biz_change_detail                       （审核单 1:
 #### 5.1.4 权限注解
 
 - 功能权限：`@RequiresPermissions("citms:invest:list")`
-- 数据权限：`@DataScope(deptAlias = "d", userAlias = "u")`，XML 中拼接 `${params.dataScope}`
+- 数据权限：`@DataScope(deptAlias = "i", userAlias = "i")`，XML 中拼接 `${params.dataScope}`（主表别名须为 `i`，如 `FROM citms_xxx i`；若依 `sys_*` 框架表沿用 `d`/`u`）
 
 #### 5.1.5 日志注解
 
@@ -1000,7 +1082,7 @@ biz_audit_record ──< biz_change_detail                       （审核单 1:
 
 | code | 含义 | 前端处理 |
 |---|---|---|
-| 200 | 成功 | 提示后刷新 |
+| 0 | 成功 | 提示后刷新 |
 | 401 | 未登录或会话过期 | 跳转若依登录页 |
 | 403 | 无权限 | 提示"您没有权限执行此操作" |
 | 500 | 业务异常 | 展示 `msg` |
@@ -1051,10 +1133,10 @@ biz_audit_record ──< biz_change_detail                       （审核单 1:
 
 硬约束（不得违反）：
 1. 只新增文件到 com.ruoyi.citms 包，不得修改 com.ruoyi.system / framework / common 下任何现有文件
-2. 除 EasyExcel、Jsoup 外不得引入新依赖
+2. 除 Jsoup 外不得引入新依赖（未引入 EasyExcel，导入导出复用若依 ExcelUtil，见 §0.4.5）
 3. SQL 必须是 MySQL 5.7 语法：禁止 CTE（WITH）和窗口函数（OVER）
-4. 业务表用 biz_ 前缀，字段下划线命名
-5. 列表查询必须用 PageHelper startPage()，不得手写 LIMIT
+4. 业务表用 citms_ 前缀，字段下划线命名（方案设计稿曾用 biz_*，实际部署名与更名项见 §0.4.1）
+5. 列表查询必须用 PageHelper startPage()，不得手写 LIMIT；自定义 SQL 必须写显式 <resultMap> 逐字段映射（MyBatis 下划线转驼峰已关闭，否则字段全为 null，见 §0.4.3）
 6. 金额字段一律 decimal(18,2)，单位恒为万元，展示层再换算
 7. 枚举存字典编码，不存中文
 
@@ -1173,7 +1255,7 @@ biz_audit_record ──< biz_change_detail                       （审核单 1:
 |---|---|---|---|---|
 | A-1 | **AI 前后两次生成的字段名/结构不一致** | 高 | 高 | **数据库先行冻结**（P1 阶段）；每次生成前把表结构贴给 AI；每模块结束做字段核对 |
 | A-2 | AI 擅自修改若依框架文件 | 高 | 高 | 红线 R-1 写进每个提示词；每阶段用 `git diff` 核对 |
-| A-3 | AI 引入新依赖引发冲突 | 中 | 高 | 红线 R-2：只允许 EasyExcel + Jsoup 两个新依赖 |
+| A-3 | AI 引入新依赖引发冲突 | 中 | 高 | 红线 R-2：只允许引入 Jsoup 一个新依赖（EasyExcel 未引入） |
 | A-4 | AI 生成的 SQL 用了 MySQL 8 语法 | 高 | 高 | 提示词模板固定加一句"MySQL 5.7，禁止 CTE 和窗口函数"；生成后立即执行验证 |
 | A-5 | 错误累积到后期才暴露 | 高 | 高 | 每阶段设置可执行验收点；**发现问题立即回退到上一个通过点**，不在错误之上继续叠加 |
 | A-6 | 代码量膨胀后 AI 上下文丢失 | 高 | 中 | 一次只做一个模块；每个模块独立给完整上下文（表结构 + 接口清单 + 红线） |
@@ -1436,8 +1518,8 @@ cd /Users/chen_mac/WorkBuddy/2026-08-27-10-52-31/citms-ui && npm run dev
 | 用途 | 路径 |
 |---|---|
 | 后端工程 | `/Users/chen_mac/WorkBuddy/2026-08-27-10-52-31/RuoYi-4.8.3` |
-| 业务代码 | `ruoyi-system/src/main/java/com/ruoyi/citms` |
-| Mapper XML | `ruoyi-system/src/main/resources/mapper/citms` |
+| 业务代码 | `ruoyi-admin/src/main/java/com/ruoyi/citms`（实际在 ruoyi-admin 模块，见 §0.4.2） |
+| Mapper XML | `ruoyi-admin/src/main/resources/mapper/citms` |
 | 前端工程 | `/Users/chen_mac/WorkBuddy/2026-08-27-10-52-31/citms-ui` |
 | 端口配置 | `ruoyi-admin/src/main/resources/config/application.properties` |
 | 数据源配置 | `ruoyi-admin/src/main/resources/application-druid.yml` |

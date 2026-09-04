@@ -16,6 +16,8 @@ import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.core.page.TableDataInfo;
 import com.ruoyi.common.enums.BusinessType;
 import com.ruoyi.common.utils.poi.ExcelUtil;
+import com.ruoyi.citms.domain.AuditChangeDetail;
+import com.ruoyi.citms.domain.AuditFieldMeta;
 import com.ruoyi.citms.domain.AuditRecord;
 import com.ruoyi.citms.service.IAuditService;
 
@@ -100,6 +102,27 @@ public class AuditController extends BaseController
     public AjaxResult reject(@PathVariable("id") Long id, @RequestParam("opinion") String opinion)
     {
         return toAjax(auditService.reject(id, opinion));
+    }
+
+    /**
+     * 取某业务类型可参与审核比对的字段清单，供前端动态渲染「填写新值」表单。
+     * 注：字面量路径 /fields 优先于 /{id}，不会与详情接口冲突。
+     */
+    @RequiresPermissions("citms:audit:list")
+    @GetMapping("/fields")
+    public AjaxResult fields(@RequestParam("businessType") String businessType)
+    {
+        List<AuditFieldMeta> fields = auditService.getAuditFields(businessType);
+        return AjaxResult.success(fields);
+    }
+
+    /** 取某次审核的逐字段变更明细（前后值），供 ChangeCompare 对比展示 */
+    @RequiresPermissions("citms:audit:list")
+    @GetMapping("/changes/{auditId}")
+    public AjaxResult changes(@PathVariable("auditId") String auditId)
+    {
+        List<AuditChangeDetail> details = auditService.getChangeDetails(auditId);
+        return AjaxResult.success(details);
     }
 
     @RequiresPermissions("citms:audit:report")

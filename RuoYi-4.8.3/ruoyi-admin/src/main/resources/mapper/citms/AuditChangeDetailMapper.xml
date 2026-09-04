@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.citms.mapper.AuditChangeDetailMapper">
+
+    <!-- 显式 resultMap：本项目 mybatis 关闭了下划线转驼峰，必须逐列声明 -->
+    <resultMap type="com.ruoyi.citms.domain.AuditChangeDetail" id="AuditChangeDetailResult">
+        <id column="id" property="id"/>
+        <result column="audit_id" property="auditId"/>
+        <result column="field_name" property="fieldName"/>
+        <result column="field_label" property="fieldLabel"/>
+        <result column="old_value" property="oldValue"/>
+        <result column="new_value" property="newValue"/>
+        <result column="old_display" property="oldDisplay"/>
+        <result column="new_display" property="newDisplay"/>
+        <result column="is_effective" property="isEffective"/>
+        <result column="create_time" property="createTime"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id, audit_id, field_name, field_label, old_value, new_value,
+        old_display, new_display, is_effective, create_time
+    </sql>
+
+    <insert id="insertAuditChangeDetail" parameterType="com.ruoyi.citms.domain.AuditChangeDetail" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO citms_audit_change_detail
+        (audit_id, field_name, field_label, old_value, new_value, old_display, new_display, is_effective, create_time)
+        VALUES
+        (#{auditId}, #{fieldName}, #{fieldLabel}, #{oldValue}, #{newValue}, #{oldDisplay}, #{newDisplay}, 0, #{createTime})
+    </insert>
+
+    <select id="selectByAuditId" parameterType="String" resultMap="AuditChangeDetailResult">
+        SELECT <include refid="Base_Column_List"/>
+        FROM citms_audit_change_detail
+        WHERE audit_id = #{auditId}
+        ORDER BY id ASC
+    </select>
+
+    <!-- 审核通过后统一置为已生效：主表已写回，变更正式落地 -->
+    <update id="updateEffectiveByAuditId" parameterType="String">
+        UPDATE citms_audit_change_detail
+        SET is_effective = 1
+        WHERE audit_id = #{auditId}
+    </update>
+
+</mapper>

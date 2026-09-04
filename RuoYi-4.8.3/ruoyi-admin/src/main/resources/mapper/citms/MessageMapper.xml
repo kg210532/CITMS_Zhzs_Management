@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.citms.mapper.MessageMapper">
+
+    <!-- 站内消息写入（P4 超时提醒）；create_time 复用 BaseEntity -->
+    <insert id="insertMessage" parameterType="com.ruoyi.citms.domain.Message" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO citms_message
+        (msg_id, msg_type, title, content, business_id, business_type, sender_id, level, create_time)
+        VALUES
+        (#{msgId}, #{msgType}, #{title}, #{content}, #{businessId}, #{businessType}, #{senderId}, #{level}, #{createTime})
+    </insert>
+
+    <!-- 消息接收人绑定；is_read 固定为 0（未读） -->
+    <insert id="insertMessageReceiver" parameterType="com.ruoyi.citms.domain.MessageReceiver" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO citms_message_receiver
+        (msg_id, receiver_id, is_read, read_time, create_time)
+        VALUES
+        (#{msgId}, #{receiverId}, 0, #{readTime}, #{createTime})
+    </insert>
+
+</mapper>

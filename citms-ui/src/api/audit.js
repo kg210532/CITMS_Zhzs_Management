@@ -44,3 +44,13 @@ export function rejectAudit(id, opinion) {
 export function exportAudit(params) {
   return request({ url: '/citms/audit/export', method: 'post', data: params, responseType: 'blob' })
 }
+
+// 取某业务类型可参与审核比对的字段清单（用于动态渲染「填写新值」表单）
+export function getAuditFields(businessType) {
+  return request({ url: '/citms/audit/fields', method: 'get', params: { businessType } })
+}
+
+// 取某次审核的逐字段变更明细（前后值），供 ChangeCompare 对比展示
+export function getChangeDetails(auditId) {
+  return request({ url: '/citms/audit/changes/' + auditId, method: 'get' })
+}

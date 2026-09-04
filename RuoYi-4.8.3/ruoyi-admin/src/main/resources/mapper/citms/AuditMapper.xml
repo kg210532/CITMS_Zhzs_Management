@@ -12,6 +12,7 @@
         <result column="business_type" property="businessType"/>
         <result column="apply_reason" property="applyReason"/>
         <result column="change_detail" property="changeDetail"/>
+        <result column="proposed_data" property="proposedData"/>
         <result column="apply_type" property="applyType"/>
         <result column="applicant_id" property="applicantId"/>
         <result column="apply_time" property="applyTime"/>
@@ -31,7 +32,7 @@
 
     <sql id="Base_Column_List">
         i.id, i.audit_id, i.business_id, i.business_type, i.apply_reason, i.change_detail,
-        i.apply_type, i.applicant_id, i.apply_time, i.auditor_id, i.audit_time,
+        i.proposed_data, i.apply_type, i.applicant_id, i.apply_time, i.auditor_id, i.audit_time,
         i.audit_result, i.audit_opinion, i.status, i.is_deleted,
         i.dept_id, i.user_id, i.create_by, i.create_time, i.update_by, i.update_time
     </sql>
@@ -72,13 +73,23 @@
         WHERE i.audit_id = #{auditId} AND i.is_deleted = 0
     </select>
 
+    <!-- 超时提醒扫描：不带数据权限（定时任务无登录上下文），MySQL 5.7 语法 -->
+    <select id="selectPendingTimeout" parameterType="java.util.Date" resultMap="AuditResult">
+        SELECT <include refid="Base_Column_List"/>
+        FROM citms_audit_record i
+        WHERE i.status = 'PENDING'
+          AND i.is_deleted = 0
+          AND i.apply_time IS NOT NULL
+          AND i.apply_time &lt; #{beforeTime}
+    </select>
+
     <insert id="insertAudit" parameterType="com.ruoyi.citms.domain.AuditRecord" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO citms_audit_record
-        (audit_id, business_id, business_type, apply_reason, change_detail, apply_type,
+        (audit_id, business_id, business_type, apply_reason, change_detail, proposed_data, apply_type,
          applicant_id, apply_time, auditor_id, audit_time, audit_result, audit_opinion, status,
          is_deleted, dept_id, user_id, create_by, create_time, update_by, update_time)
         VALUES
-        (#{auditId}, #{businessId}, #{businessType}, #{applyReason}, #{changeDetail}, #{applyType},
+        (#{auditId}, #{businessId}, #{businessType}, #{applyReason}, #{changeDetail}, #{proposedData}, #{applyType},
          #{applicantId}, #{applyTime}, #{auditorId}, #{auditTime}, #{auditResult}, #{auditOpinion}, #{status},
          0, #{deptId}, #{userId}, #{createBy}, #{createTime}, #{updateBy}, #{updateTime})
     </insert>
@@ -90,6 +101,7 @@
             <if test="businessType != null and businessType != ''">business_type = #{businessType},</if>
             <if test="applyReason != null and applyReason != ''">apply_reason = #{applyReason},</if>
             <if test="changeDetail != null">change_detail = #{changeDetail},</if>
+            <if test="proposedData != null and proposedData != ''">proposed_data = #{proposedData},</if>
             <if test="applyType != null and applyType != ''">apply_type = #{applyType},</if>
             <if test="applicantId != null">applicant_id = #{applicantId},</if>
             <if test="applyTime != null">apply_time = #{applyTime},</if>
