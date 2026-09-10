@@ -20,6 +20,10 @@ import com.ruoyi.citms.domain.AuditFieldMeta;
 import com.ruoyi.citms.domain.AuditRecord;
 import com.ruoyi.citms.mapper.AuditChangeDetailMapper;
 import com.ruoyi.citms.mapper.AuditMapper;
+import com.ruoyi.citms.mapper.InvestProjectMapper;
+import com.ruoyi.citms.mapper.ConstructionProjectMapper;
+import com.ruoyi.citms.mapper.LandTransferMapper;
+import com.ruoyi.citms.mapper.TaxDataMapper;
 import com.ruoyi.citms.service.IAuditService;
 
 /**
@@ -42,6 +46,19 @@ public class AuditServiceImpl implements IAuditService
 
     @Autowired
     private AuditFieldRegistry auditFieldRegistry;
+
+    // P5 T4: 审核状态回流——各业务模块 Mapper
+    @Autowired
+    private InvestProjectMapper investProjectMapper;
+
+    @Autowired
+    private ConstructionProjectMapper constructionProjectMapper;
+
+    @Autowired
+    private LandTransferMapper landTransferMapper;
+
+    @Autowired
+    private TaxDataMapper taxDataMapper;
 
     @Override
     @DataScope(deptAlias = "i", userAlias = "i")
@@ -207,6 +224,8 @@ public class AuditServiceImpl implements IAuditService
         int rows = auditMapper.updateAudit(existing);
         // P4 核心：审核通过「之后」才把新值写回业务主表；在此之前主表始终保持不变。
         writeBackOnPass(existing);
+        // P5 T4: 审核状态回流——业务表 auditStatus → APPROVED
+        callbackAuditStatus(existing.getBusinessType(), existing.getBusinessId(), "APPROVED");
         return rows;
     }
 
@@ -238,7 +257,10 @@ public class AuditServiceImpl implements IAuditService
         existing.setAuditOpinion(opinion.trim());
         existing.setUpdateBy(ShiroUtils.getLoginName());
         existing.setUpdateTime(new Date());
-        return auditMapper.updateAudit(existing);
+        int rows = auditMapper.updateAudit(existing);
+        // P5 T4: 审核状态回流——业务表 auditStatus → REJECTED
+        callbackAuditStatus(existing.getBusinessType(), existing.getBusinessId(), "REJECTED");
+        return rows;
     }
 
     @Override
@@ -366,5 +388,48 @@ public class AuditServiceImpl implements IAuditService
             // proposed_data 非法 JSON 时不阻断审核流程，仅缺失逐字段明细
         }
         return map;
+    }
+
+    /**
+     * P5 T4: 审核状态回流——按 businessType 联动更新业务表 auditStatus。
+     * pass → APPROVED；reject → REJECTED。
+     * 仅处理已登记的业务类型，未知类型静默跳过（不阻断审核流程）。
+     */
+    private void callbackAuditStatus(String businessType, Long businessId, String newStatus)
+    {
+        if (businessId == null || StringUtils.isEmpty(businessType))
+        {
+            return;
+        }
+        Map<String, Object> params = new HashMap<String, Object>();
+        params.put("id", businessId);
+        params.put("auditStatus", newStatus);
+        try
+        {
+            switch (businessType)
+            {
+                case "INVESTMENT":
+                    investProjectMapper.updateAuditStatusById(params);
+                    break;
+                case "CONSTRUCTION":
+                    constructionProjectMapper.updateAuditStatusById(params);
+                    break;
+                case "LAND":
+                    landTransferMapper.updateAuditStatusById(params);
+                    break;
+                case "TAX":
+                    taxDataMapper.updateAuditStatusById(params);
+                    break;
+                default:
+                    // 未登记的业务类型（如 NOTICE）无 audit_status 列，静默跳过
+                    break;
+            }
+        }
+        catch (Exception e)
+        {
+            // 状态回流失败不阻断审核主流程，仅记录日志
+            System.err.println("[P5-T4] callbackAuditStatus failed: type=" + businessType
+                    + ", id=" + businessId + ", status=" + newStatus + ", err=" + e.getMessage());
+        }
     }
 }

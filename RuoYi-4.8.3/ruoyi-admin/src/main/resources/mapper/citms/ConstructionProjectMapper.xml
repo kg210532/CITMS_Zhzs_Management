@@ -196,4 +196,11 @@
         where project_code like concat(#{prefix}, '%')
     </select>
 
+    <!-- P5 T4: 审核状态回流 -->
+    <update id="updateAuditStatusById" parameterType="java.util.Map">
+        update citms_construction_project
+        set audit_status = #{auditStatus}, update_time = sysdate()
+        where id = #{id} and is_deleted = 0
+    </update>
+
 </mapper>

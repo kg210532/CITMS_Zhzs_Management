@@ -33,4 +33,7 @@ public interface ConstructionProjectMapper
 
     /** 取某前缀下的最大编号（用于生成当日序号） */
     String selectMaxProjectCodeByPrefix(String prefix);
+
+    /** P5 T4: 审核状态回流——按主键更新 audit_status */
+    int updateAuditStatusById(java.util.Map<String, Object> params);
 }

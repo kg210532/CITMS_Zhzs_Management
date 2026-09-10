@@ -23,6 +23,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="constructionUnitName" column="construction_unit_name"/>
         <result property="financePerson"     column="finance_person"/>
         <result property="financePhone"      column="finance_phone"/>
+        <result property="contactPerson"     column="contact_person"/>
+        <result property="contactPhone"      column="contact_phone"/>
         <result property="bankName"          column="bank_name"/>
         <result property="bankAccount"       column="bank_account"/>
         <result property="invoiceTitle"      column="invoice_title"/>
@@ -122,6 +124,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             project_id, project_name, project_code, sign_time, company_name, investor_name,
             industry_type, investment_amount, received_amount, paid_amount, project_content,
             project_address, area, postal_code, construction_unit_name, finance_person, finance_phone,
+            contact_person, contact_phone,
             bank_name, bank_account, invoice_title, agreement_content, is_intended_contract, input_unit,
             general_contractor_person, general_contractor_progress, general_contractor_contract,
             general_contractor_received, general_contractor_paid, general_contractor_input_unit,
@@ -131,6 +134,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{projectId}, #{projectName}, #{projectCode}, #{signTime}, #{companyName}, #{investorName},
             #{industryType}, #{investmentAmount}, #{receivedAmount}, #{paidAmount}, #{projectContent},
             #{projectAddress}, #{area}, #{postalCode}, #{constructionUnitName}, #{financePerson}, #{financePhone},
+            #{contactPerson}, #{contactPhone},
             #{bankName}, #{bankAccount}, #{invoiceTitle}, #{agreementContent}, #{isIntendedContract}, #{inputUnit},
             #{generalContractorPerson}, #{generalContractorProgress}, #{generalContractorContract},
             #{generalContractorReceived}, #{generalContractorPaid}, #{generalContractorInputUnit},
@@ -157,6 +161,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             construction_unit_name = #{constructionUnitName},
             finance_person = #{financePerson},
             finance_phone = #{financePhone},
+            contact_person = #{contactPerson},
+            contact_phone = #{contactPhone},
             bank_name = #{bankName},
             bank_account = #{bankAccount},
             invoice_title = #{invoiceTitle},
@@ -193,5 +199,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         select MAX(project_code) from citms_investment_project
         where project_code like concat(#{prefix}, '%')
     </select>
+
+    <!-- P5 T4: 审核状态回流 -->
+    <update id="updateAuditStatusById" parameterType="java.util.Map">
+        update citms_investment_project
+        set audit_status = #{auditStatus}, update_time = sysdate()
+        where id = #{id} and is_deleted = 0
+    </update>
 
 </mapper>

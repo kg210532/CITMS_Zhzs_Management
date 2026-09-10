@@ -23,6 +23,7 @@ import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.citms.domain.InvestProject;
 import com.ruoyi.citms.mapper.InvestProjectMapper;
+import com.ruoyi.citms.service.IAttachmentService;
 import com.ruoyi.citms.service.IInvestProjectService;
 
 /**
@@ -35,6 +36,10 @@ public class InvestProjectServiceImpl implements IInvestProjectService
 {
     @Autowired
     private InvestProjectMapper investProjectMapper;
+
+    // P5 T2: 业务记录删除时级联清理附件
+    @Autowired
+    private IAttachmentService attachmentService;
 
     @Override
     @DataScope(deptAlias = "i", userAlias = "i")
@@ -153,7 +158,13 @@ public class InvestProjectServiceImpl implements IInvestProjectService
                 throw new ServiceException("您没有该数据的权限，请联系管理员添加权限");
             }
         }
-        return investProjectMapper.deleteInvestmentProjectByIds(Convert.toStrArray(ids));
+        int rows = investProjectMapper.deleteInvestmentProjectByIds(Convert.toStrArray(ids));
+        // P5 T2: 级联逻辑删除被删项目的附件（businessType=INVESTMENT）
+        for (String idStr : idArray)
+        {
+            attachmentService.deleteByBusiness("INVESTMENT", Long.valueOf(idStr));
+        }
+        return rows;
     }
 
     @Override

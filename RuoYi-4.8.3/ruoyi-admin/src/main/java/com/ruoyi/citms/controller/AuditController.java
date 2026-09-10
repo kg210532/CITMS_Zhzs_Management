@@ -59,7 +59,13 @@ public class AuditController extends BaseController
     @PostMapping("/add")
     public AjaxResult add(AuditRecord auditRecord)
     {
-        return toAjax(auditService.insertAudit(auditRecord));
+        int rows = auditService.insertAudit(auditRecord);
+        // P5 T3: 返回新记录 ID，供业务页「提交审核」两步调用（add → submit）
+        if (rows > 0 && auditRecord.getId() != null)
+        {
+            return AjaxResult.success(auditRecord.getId());
+        }
+        return toAjax(rows);
     }
 
     @RequiresPermissions("citms:audit:report")

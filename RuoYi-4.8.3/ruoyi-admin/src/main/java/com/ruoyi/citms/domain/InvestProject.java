@@ -99,6 +99,14 @@ public class InvestProject extends BaseEntity
     @Excel(name = "财务电话")
     private String financePhone;
 
+    /** 项目负责人（PRD 第 1 组） */
+    @Excel(name = "项目负责人")
+    private String contactPerson;
+
+    /** 项目负责人联系方式（PRD 第 1 组） */
+    @Excel(name = "负责人联系方式")
+    private String contactPhone;
+
     /** 开户银行 */
     @Excel(name = "开户银行")
     private String bankName;
@@ -241,6 +249,12 @@ public class InvestProject extends BaseEntity
 
     public String getFinancePhone() { return financePhone; }
     public void setFinancePhone(String financePhone) { this.financePhone = financePhone; }
+
+    public String getContactPerson() { return contactPerson; }
+    public void setContactPerson(String contactPerson) { this.contactPerson = contactPerson; }
+
+    public String getContactPhone() { return contactPhone; }
+    public void setContactPhone(String contactPhone) { this.contactPhone = contactPhone; }
 
     public String getBankName() { return bankName; }
     public void setBankName(String bankName) { this.bankName = bankName; }

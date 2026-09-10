@@ -33,4 +33,7 @@ public interface InvestProjectMapper
 
     /** 取某前缀下最大项目编号（用于生成 ZS+YYYYMMDD+4位 序号） */
     public String selectMaxProjectCodeByPrefix(String prefix);
+
+    /** P5 T4: 审核状态回流——按主键更新 audit_status */
+    public int updateAuditStatusById(java.util.Map<String, Object> params);
 }

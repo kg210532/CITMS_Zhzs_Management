@@ -161,4 +161,11 @@
         </foreach>
     </update>
 
+    <!-- P5 T4: 审核状态回流 -->
+    <update id="updateAuditStatusById" parameterType="java.util.Map">
+        update citms_tax_data
+        set audit_status = #{auditStatus}, update_time = sysdate()
+        where id = #{id} and is_deleted = 0
+    </update>
+
 </mapper>
