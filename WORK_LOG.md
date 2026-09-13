@@ -906,6 +906,10 @@ P4 章节原**整体缺失**于 `WORK_LOG.md` 正文——章节流从「P3-公�
 - **部署文档校验清单的期望值全部经实测核实**：`citms_` 表 19 张、5 表 `version` 列 5 个、
   附件表 18 列、审计表含 `proposed_data/original_data/dept_id/user_id`、附件菜单 2107/2108 各 1 条。
 - **已识别但仍待处理**：`original_data` 的独立迁移脚本未创建（文档已给内联方案，是否固化为脚本待定）。
-- 后续：PR #1 合并入 master（merge commit，保留提交痕迹）+ 打 tag `v0.6-P5-invest-closure`。
-  旧 tag `v0.5-P5-invest-closure` 指向 `f02842d`（P5 初始提交，早于 10 个修复）且未推送远端，作废不再使用。
-  **未启动 P6**（按指示）。
+- **PR #1 已合并入 master**（2026-09-13）：merge commit **`1806a7b`**，**未 squash**，11 个提交的详细
+  message body 全部保留，痕迹可追溯。合并后 master 由 `4c366f4`（P4 时代）推进至 `1806a7b`，
+  含 11 个提交、62 文件 `+5264/-150`。
+- **已打 tag `v0.6-P5-invest-closure`**（附注标签，指向 `1806a7b`）并推送远端。
+  旧 tag `v0.5-P5-invest-closure` 指向 `f02842d`（P5 初始提交，早于 10 个修复）且从未推送远端，
+  **作废不再使用**（本地仍存在，未删除，是否清理待定）。
+- **未启动 P6**（按指示）。
