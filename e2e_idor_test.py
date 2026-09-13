@@ -23,7 +23,7 @@ try:
 except Exception:
     pass
 
-BASE = "http://127.0.0.1:8080"
+BASE = "http://127.0.0.1:8081"
 PWD = "admin123"
 SUCCESS_CODES = {0, 200}
 # 命中以下任意关键词即视为「被权限/越权逻辑拦截」

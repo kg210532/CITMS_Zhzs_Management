@@ -122,7 +122,13 @@ public class LandTransferServiceImpl implements ILandTransferService
         existing.setUpdateBy(ShiroUtils.getLoginName());
         existing.setUpdateTime(new Date());
         // 上报人/部门/编号/创建信息为系统归属字段，编辑时保持不变
-        return landTransferMapper.updateLandTransfer(existing);
+        int rows = landTransferMapper.updateLandTransfer(existing);
+        // P5-修复② 乐观锁：version 不匹配说明并发修改，抛异常回滚
+        if (rows == 0 && existing.getVersion() != null)
+        {
+            throw new ServiceException("数据已被其他用户修改，请刷新后重试");
+        }
+        return rows;
     }
 
     /** 收集源对象中为 null 的属性名，供 BeanUtils 复制时忽略（保留目标已有值） */

@@ -45,6 +45,9 @@ public class AuditRecord extends BaseEntity
     /** 申请人提交的新值(JSON: {字段名: 新值})，P4 diff/写回的输入源，不导出 */
     private String proposedData;
 
+    /** 申请人提交的原始值(JSON: {字段名: 旧值})，作为diff基线，不导出 */
+    private String originalData;
+
     /** 申请类型(字典:citms_apply_type) */
     @Excel(name = "申请类型")
     private String applyType;
@@ -102,6 +105,8 @@ public class AuditRecord extends BaseEntity
     public void setChangeDetail(String changeDetail) { this.changeDetail = changeDetail; }
     public String getProposedData() { return proposedData; }
     public void setProposedData(String proposedData) { this.proposedData = proposedData; }
+    public String getOriginalData() { return originalData; }
+    public void setOriginalData(String originalData) { this.originalData = originalData; }
     public String getApplyType() { return applyType; }
     public void setApplyType(String applyType) { this.applyType = applyType; }
     public Long getApplicantId() { return applicantId; }

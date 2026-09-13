@@ -23,6 +23,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="constructionUnitName" column="construction_unit_name"/>
         <result property="financePerson"     column="finance_person"/>
         <result property="financePhone"      column="finance_phone"/>
+        <result property="contactPerson"     column="contact_person"/>
+        <result property="contactPhone"      column="contact_phone"/>
         <result property="bankName"          column="bank_name"/>
         <result property="bankAccount"       column="bank_account"/>
         <result property="invoiceTitle"      column="invoice_title"/>
@@ -44,6 +46,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="auditStatus"       column="audit_status"/>
         <result property="isArchived"        column="is_archived"/>
         <result property="isDeleted"         column="is_deleted"/>
+        <result property="version"           column="version"/>
         <result property="deptId"            column="dept_id"/>
         <result property="userId"            column="user_id"/>
         <result property="createBy"          column="create_by"/>
@@ -56,11 +59,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         select id, project_id, project_name, project_code, sign_time, company_name, investor_name,
                industry_type, investment_amount, received_amount, paid_amount, project_content,
                project_address, area, postal_code, construction_unit_name, finance_person, finance_phone,
+               contact_person, contact_phone,
                bank_name, bank_account, invoice_title, agreement_content, is_intended_contract, input_unit,
                general_contractor_person, general_contractor_progress, general_contractor_contract,
                general_contractor_received, general_contractor_paid, general_contractor_input_unit,
                progress_investment, is_completed, project_status, prev_status, reporter_id, report_time,
-               audit_status, is_archived, is_deleted, dept_id, user_id, create_by, create_time, update_by, update_time
+               audit_status, is_archived, is_deleted, version, dept_id, user_id, create_by, create_time, update_by, update_time
         from citms_investment_project i
     </sql>
 
@@ -122,6 +126,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             project_id, project_name, project_code, sign_time, company_name, investor_name,
             industry_type, investment_amount, received_amount, paid_amount, project_content,
             project_address, area, postal_code, construction_unit_name, finance_person, finance_phone,
+            contact_person, contact_phone,
             bank_name, bank_account, invoice_title, agreement_content, is_intended_contract, input_unit,
             general_contractor_person, general_contractor_progress, general_contractor_contract,
             general_contractor_received, general_contractor_paid, general_contractor_input_unit,
@@ -131,6 +136,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{projectId}, #{projectName}, #{projectCode}, #{signTime}, #{companyName}, #{investorName},
             #{industryType}, #{investmentAmount}, #{receivedAmount}, #{paidAmount}, #{projectContent},
             #{projectAddress}, #{area}, #{postalCode}, #{constructionUnitName}, #{financePerson}, #{financePhone},
+            #{contactPerson}, #{contactPhone},
             #{bankName}, #{bankAccount}, #{invoiceTitle}, #{agreementContent}, #{isIntendedContract}, #{inputUnit},
             #{generalContractorPerson}, #{generalContractorProgress}, #{generalContractorContract},
             #{generalContractorReceived}, #{generalContractorPaid}, #{generalContractorInputUnit},
@@ -157,6 +163,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             construction_unit_name = #{constructionUnitName},
             finance_person = #{financePerson},
             finance_phone = #{financePhone},
+            contact_person = #{contactPerson},
+            contact_phone = #{contactPhone},
             bank_name = #{bankName},
             bank_account = #{bankAccount},
             invoice_title = #{invoiceTitle},
@@ -175,10 +183,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             prev_status = #{prevStatus},
             audit_status = #{auditStatus},
             is_archived = #{isArchived},
+            version = version + 1,
             update_by = #{updateBy},
             update_time = sysdate()
         </set>
         where id = #{id}
+        <if test="version != null">
+            and version = #{version}
+        </if>
     </update>
 
     <update id="deleteInvestmentProjectByIds" parameterType="String">
@@ -193,5 +205,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         select MAX(project_code) from citms_investment_project
         where project_code like concat(#{prefix}, '%')
     </select>
+
+    <!-- P5 T4: 审核状态回流 -->
+    <update id="updateAuditStatusById" parameterType="java.util.Map">
+        update citms_investment_project
+        set audit_status = #{auditStatus}, update_time = sysdate()
+        where id = #{id} and is_deleted = 0
+    </update>
 
 </mapper>

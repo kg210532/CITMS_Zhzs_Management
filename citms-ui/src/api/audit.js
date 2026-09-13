@@ -30,6 +30,11 @@ export function submitAudit(id) {
   return request({ url: '/citms/audit/submit/' + id, method: 'post' })
 }
 
+// R-08/R-09: 原子化 add+submit（业务页「提交审核」专用）
+export function addAndSubmitAudit(data) {
+  return request({ url: '/citms/audit/addAndSubmit', method: 'post', data })
+}
+
 // 审核通过：PENDING -> APPROVED
 export function passAudit(id) {
   return request({ url: '/citms/audit/pass/' + id, method: 'post' })

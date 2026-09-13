@@ -28,6 +28,7 @@
         <result column="audit_status"         property="auditStatus"/>
         <result column="is_archived"          property="isArchived"/>
         <result column="is_deleted"           property="isDeleted"/>
+        <result column="version"              property="version"/>
         <result column="create_by"            property="createBy"/>
         <result column="create_time"          property="createTime"/>
         <result column="update_by"            property="updateBy"/>
@@ -39,7 +40,7 @@
                land_nature, supply_method, land_location, land_area, transferee,
                expected_transferee, transaction_price, paid_amount,
                transfer_status, payment_status, prev_status, reporter_id,
-               dept_id, user_id, report_time, audit_status, is_archived, is_deleted,
+               dept_id, user_id, report_time, audit_status, is_archived, is_deleted, version,
                create_by, create_time, update_by, update_time
         from citms_land_transfer i
     </sql>
@@ -175,10 +176,15 @@
             <if test="reportTime != null">report_time = #{reportTime},</if>
             <if test="auditStatus != null and auditStatus != ''">audit_status = #{auditStatus},</if>
             <if test="isArchived != null">is_archived = #{isArchived},</if>
+            version = version + 1,
             <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
             update_time = sysdate()
         </set>
         where id = #{id}
+        <!-- P5-修复② 乐观锁：version 与读取时不一致则影响 0 行，Service 层据此抛异常 -->
+        <if test="version != null">
+            and version = #{version}
+        </if>
     </update>
 
     <update id="deleteLandTransferByIds" parameterType="String">
@@ -193,5 +199,12 @@
         select max(plot_number) from citms_land_transfer
         where plot_number like concat(#{prefix}, '%')
     </select>
+
+    <!-- P5 T4: 审核状态回流 -->
+    <update id="updateAuditStatusById" parameterType="java.util.Map">
+        update citms_land_transfer
+        set audit_status = #{auditStatus}, update_time = sysdate()
+        where id = #{id} and is_deleted = 0
+    </update>
 
 </mapper>

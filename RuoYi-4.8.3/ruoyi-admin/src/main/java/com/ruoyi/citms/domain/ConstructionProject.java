@@ -116,6 +116,9 @@ public class ConstructionProject extends BaseEntity
     /** 数据权限：上报人用户ID（与 reporter_id 取值一致） */
     private Long userId;
 
+    /** 乐观锁版本号（P5-修复②：并发更新检测，update 时 version = version + 1） */
+    private Integer version;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public String getProjectId() { return projectId; }
@@ -166,6 +169,8 @@ public class ConstructionProject extends BaseEntity
     public void setDeptId(Long deptId) { this.deptId = deptId; }
     public Long getUserId() { return userId; }
     public void setUserId(Long userId) { this.userId = userId; }
+    public Integer getVersion() { return version; }
+    public void setVersion(Integer version) { this.version = version; }
 
     @Override
     public String toString() {

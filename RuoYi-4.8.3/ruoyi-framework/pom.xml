@@ -47,6 +47,13 @@
             </exclusions>
         </dependency>
 
+        <!-- 验证码依赖补全：kaptcha 的 ShadowGimpy 需要 jhlabs 滤镜（迁移包漏带，干净 rebuild 必补） -->
+        <dependency>
+            <groupId>com.jhlabs</groupId>
+            <artifactId>filters</artifactId>
+            <version>2.0.235</version>
+        </dependency>
+
         <!-- Shiro使用Spring框架 -->
         <dependency>
             <groupId>org.apache.shiro</groupId>

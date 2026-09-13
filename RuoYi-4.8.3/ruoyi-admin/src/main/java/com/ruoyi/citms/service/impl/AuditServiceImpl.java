@@ -5,6 +5,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +22,10 @@ import com.ruoyi.citms.domain.AuditFieldMeta;
 import com.ruoyi.citms.domain.AuditRecord;
 import com.ruoyi.citms.mapper.AuditChangeDetailMapper;
 import com.ruoyi.citms.mapper.AuditMapper;
+import com.ruoyi.citms.mapper.InvestProjectMapper;
+import com.ruoyi.citms.mapper.ConstructionProjectMapper;
+import com.ruoyi.citms.mapper.LandTransferMapper;
+import com.ruoyi.citms.mapper.TaxDataMapper;
 import com.ruoyi.citms.service.IAuditService;
 
 /**
@@ -34,6 +40,8 @@ import com.ruoyi.citms.service.IAuditService;
 @Service
 public class AuditServiceImpl implements IAuditService
 {
+    private static final Logger log = LoggerFactory.getLogger(AuditServiceImpl.class);
+
     @Autowired
     private AuditMapper auditMapper;
 
@@ -42,6 +50,19 @@ public class AuditServiceImpl implements IAuditService
 
     @Autowired
     private AuditFieldRegistry auditFieldRegistry;
+
+    // P5 T4: 审核状态回流——各业务模块 Mapper
+    @Autowired
+    private InvestProjectMapper investProjectMapper;
+
+    @Autowired
+    private ConstructionProjectMapper constructionProjectMapper;
+
+    @Autowired
+    private LandTransferMapper landTransferMapper;
+
+    @Autowired
+    private TaxDataMapper taxDataMapper;
 
     @Override
     @DataScope(deptAlias = "i", userAlias = "i")
@@ -87,6 +108,30 @@ public class AuditServiceImpl implements IAuditService
         auditRecord.setDeptId(user != null ? user.getDeptId() : null);
         auditRecord.setUserId(userId);
         return auditMapper.insertAudit(auditRecord);
+    }
+
+    /**
+     * R-08/R-09: 原子化 add+submit。
+     * 单事务内：insert DRAFT → submit DRAFT→PENDING → computeAndStoreDiff → callbackAuditStatus。
+     * 任一步失败则整体回滚，不留 DRAFT 残留。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Long addAndSubmit(AuditRecord auditRecord)
+    {
+        // Step 1: insert (sets auditRecord.id via useGeneratedKeys)
+        int rows = insertAudit(auditRecord);
+        if (rows <= 0 || auditRecord.getId() == null)
+        {
+            throw new ServiceException("创建审核记录失败");
+        }
+        // Step 2: submit (DRAFT → PENDING + diff + callback)
+        int submitRows = submit(auditRecord.getId());
+        if (submitRows <= 0)
+        {
+            throw new ServiceException("提交审核记录失败");
+        }
+        return auditRecord.getId();
     }
 
     @Override
@@ -150,6 +195,7 @@ public class AuditServiceImpl implements IAuditService
     /**
      * 提交（P4）：DRAFT -> PENDING，并冻结逐字段前后值。
      * 加事务：状态变更与变更明细落库必须原子，避免「已提交但无对比数据」。
+     * R-04: 提交后业务表 auditStatus 置 PENDING；同一 businessId 仅允许一条 PENDING 记录。
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -164,6 +210,19 @@ public class AuditServiceImpl implements IAuditService
         {
             throw new ServiceException("仅 DRAFT 状态记录可提交");
         }
+        // R-04: 防止同一 businessId 同时存在多条 PENDING 记录
+        if (existing.getBusinessId() != null && StringUtils.isNotEmpty(existing.getBusinessType()))
+        {
+            AuditRecord query = new AuditRecord();
+            query.setBusinessType(existing.getBusinessType());
+            query.setBusinessId(existing.getBusinessId());
+            query.setStatus("PENDING");
+            List<AuditRecord> pendingList = auditMapper.selectAuditList(query);
+            if (pendingList != null && !pendingList.isEmpty())
+            {
+                throw new ServiceException("该业务数据已有待审核记录，请等待审核完成后再提交");
+            }
+        }
         existing.setStatus("PENDING");
         existing.setApplyTime(new Date());
         existing.setUpdateBy(ShiroUtils.getLoginName());
@@ -172,6 +231,8 @@ public class AuditServiceImpl implements IAuditService
         // P4 审核引擎：提交瞬间冻结「旧值(业务表当前值) + 新值(proposed_data)」，
         // 逐字段写入 citms_audit_change_detail（is_effective=0），供审核页前后对比。
         computeAndStoreDiff(existing);
+        // R-04: 业务表 auditStatus 置 PENDING
+        callbackAuditStatus(existing.getBusinessType(), existing.getBusinessId(), "PENDING");
         return rows;
     }
 
@@ -207,10 +268,13 @@ public class AuditServiceImpl implements IAuditService
         int rows = auditMapper.updateAudit(existing);
         // P4 核心：审核通过「之后」才把新值写回业务主表；在此之前主表始终保持不变。
         writeBackOnPass(existing);
+        // P5 T4: 审核状态回流——业务表 auditStatus → APPROVED
+        callbackAuditStatus(existing.getBusinessType(), existing.getBusinessId(), "APPROVED");
         return rows;
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public int reject(Long id, String opinion)
     {
         if (opinion == null || opinion.trim().length() < 10)
@@ -238,7 +302,10 @@ public class AuditServiceImpl implements IAuditService
         existing.setAuditOpinion(opinion.trim());
         existing.setUpdateBy(ShiroUtils.getLoginName());
         existing.setUpdateTime(new Date());
-        return auditMapper.updateAudit(existing);
+        int rows = auditMapper.updateAudit(existing);
+        // P5 T4: 审核状态回流——业务表 auditStatus → REJECTED
+        callbackAuditStatus(existing.getBusinessType(), existing.getBusinessId(), "REJECTED");
+        return rows;
     }
 
     @Override
@@ -271,9 +338,21 @@ public class AuditServiceImpl implements IAuditService
         {
             return;
         }
-        Map<String, String> oldValues = "UPDATE".equals(record.getApplyType())
-                ? auditFieldRegistry.currentValues(record.getBusinessType(), record.getBusinessId())
-                : new HashMap<String, String>();
+        // R-03: 优先使用前端传入的 originalData 作为 diff 基线（解决 P5 "先改后审" 语义冲突）
+        // 若 originalData 为空则回退到从主表读取当前值（兼容 P4 原有流程）
+        Map<String, String> oldValues;
+        if (StringUtils.isNotEmpty(record.getOriginalData()))
+        {
+            oldValues = parseProposedData(record.getOriginalData());
+        }
+        else if ("UPDATE".equals(record.getApplyType()))
+        {
+            oldValues = auditFieldRegistry.currentValues(record.getBusinessType(), record.getBusinessId());
+        }
+        else
+        {
+            oldValues = new HashMap<String, String>();
+        }
         Date now = new Date();
         for (AuditFieldMeta meta : fields)
         {
@@ -366,5 +445,48 @@ public class AuditServiceImpl implements IAuditService
             // proposed_data 非法 JSON 时不阻断审核流程，仅缺失逐字段明细
         }
         return map;
+    }
+
+    /**
+     * P5 T4: 审核状态回流——按 businessType 联动更新业务表 auditStatus。
+     * pass → APPROVED；reject → REJECTED。
+     * 仅处理已登记的业务类型，未知类型静默跳过（不阻断审核流程）。
+     */
+    private void callbackAuditStatus(String businessType, Long businessId, String newStatus)
+    {
+        if (businessId == null || StringUtils.isEmpty(businessType))
+        {
+            return;
+        }
+        Map<String, Object> params = new HashMap<String, Object>();
+        params.put("id", businessId);
+        params.put("auditStatus", newStatus);
+        try
+        {
+            switch (businessType)
+            {
+                case "INVESTMENT":
+                    investProjectMapper.updateAuditStatusById(params);
+                    break;
+                case "CONSTRUCTION":
+                    constructionProjectMapper.updateAuditStatusById(params);
+                    break;
+                case "LAND":
+                    landTransferMapper.updateAuditStatusById(params);
+                    break;
+                case "TAX":
+                    taxDataMapper.updateAuditStatusById(params);
+                    break;
+                default:
+                    // 未登记的业务类型（如 NOTICE）无 audit_status 列，静默跳过
+                    break;
+            }
+        }
+        catch (Exception e)
+        {
+            // 状态回流失败不阻断审核主流程，仅记录日志
+            log.error("[P5-T4] callbackAuditStatus failed: type={}, id={}, status={}, err={}",
+                    businessType, businessId, newStatus, e.getMessage(), e);
+        }
     }
 }

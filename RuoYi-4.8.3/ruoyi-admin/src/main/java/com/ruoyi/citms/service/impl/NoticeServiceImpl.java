@@ -110,7 +110,13 @@ public class NoticeServiceImpl implements INoticeService
         }
         existing.setUpdateBy(ShiroUtils.getLoginName());
         existing.setUpdateTime(new Date());
-        return noticeMapper.updateNotice(existing);
+        int rows = noticeMapper.updateNotice(existing);
+        // P5-修复② 乐观锁：version 不匹配说明并发修改，抛异常回滚
+        if (rows == 0 && existing.getVersion() != null)
+        {
+            throw new ServiceException("数据已被其他用户修改，请刷新后重试");
+        }
+        return rows;
     }
 
     @Override

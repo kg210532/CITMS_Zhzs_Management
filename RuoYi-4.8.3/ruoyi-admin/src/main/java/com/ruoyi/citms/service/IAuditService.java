@@ -25,6 +25,14 @@ public interface IAuditService
     /** 提交：DRAFT -> PENDING（记录申请时间） */
     int submit(Long id);
 
+    /**
+     * R-08/R-09: 原子化 add+submit。创建 DRAFT 记录并立即提交为 PENDING。
+     * 单事务保证：要么 add+submit 都成功，要么都不发生。
+     *
+     * @return 新记录的内部主键 id（供前端后续操作）
+     */
+    Long addAndSubmit(AuditRecord auditRecord);
+
     /** 审核通过：PENDING -> APPROVED，audit_result=PASS，记录审核人/时间 */
     int pass(Long id);
 

@@ -23,6 +23,11 @@ import com.ruoyi.citms.mapper.InvestProjectMapper;
 import com.ruoyi.citms.mapper.LandTransferMapper;
 import com.ruoyi.citms.mapper.NoticeMapper;
 import com.ruoyi.citms.mapper.TaxDataMapper;
+import com.ruoyi.citms.service.IConstructionProjectService;
+import com.ruoyi.citms.service.IInvestProjectService;
+import com.ruoyi.citms.service.ILandTransferService;
+import com.ruoyi.citms.service.INoticeService;
+import com.ruoyi.citms.service.ITaxDataService;
 import com.ruoyi.common.core.domain.BaseEntity;
 import com.ruoyi.common.exception.ServiceException;
 
@@ -60,6 +65,21 @@ public class AuditFieldRegistry
     @Autowired
     private NoticeMapper noticeMapper;
 
+    @Autowired
+    private IInvestProjectService investProjectService;
+
+    @Autowired
+    private IConstructionProjectService constructionProjectService;
+
+    @Autowired
+    private ILandTransferService landTransferService;
+
+    @Autowired
+    private ITaxDataService taxDataService;
+
+    @Autowired
+    private INoticeService noticeService;
+
     /** 业务类型：招商项目 */
     public static final String TYPE_INVESTMENT = "INVESTMENT";
     /** 业务类型：建设项目 */
@@ -92,6 +112,8 @@ public class AuditFieldRegistry
                 new AuditFieldMeta("industryType", "行业类别", "citms_industry", T_STRING),
                 new AuditFieldMeta("investmentAmount", "投资金额(万元)", null, T_DECIMAL),
                 new AuditFieldMeta("area", "所在区域", "citms_area", T_STRING),
+                new AuditFieldMeta("contactPerson", "联系人", null, T_STRING),
+                new AuditFieldMeta("contactPhone", "联系电话", null, T_STRING),
                 new AuditFieldMeta("isCompleted", "是否完工", null, T_BOOLEAN),
                 new AuditFieldMeta("projectStatus", "项目状态", "citms_inv_status", T_STRING)
         ));
@@ -305,28 +327,28 @@ public class AuditFieldRegistry
         return val;
     }
 
-    /** 按业务类型调用对应 Mapper 的 update */
+    /** 按业务类型调用对应 Service 的 update（走 Service 层以保留存量合并/审计等逻辑） */
     private void updateEntity(String businessType, Object entity)
     {
         if (TYPE_INVESTMENT.equals(businessType))
         {
-            investProjectMapper.updateInvestmentProject((InvestProject) entity);
+            investProjectService.updateInvestmentProject((InvestProject) entity);
         }
         else if (TYPE_CONSTRUCTION.equals(businessType))
         {
-            constructionProjectMapper.updateConstructionProject((ConstructionProject) entity);
+            constructionProjectService.updateConstructionProject((ConstructionProject) entity);
         }
         else if (TYPE_LAND.equals(businessType))
         {
-            landTransferMapper.updateLandTransfer((LandTransfer) entity);
+            landTransferService.updateLandTransfer((LandTransfer) entity);
         }
         else if (TYPE_TAX.equals(businessType))
         {
-            taxDataMapper.updateTaxData((TaxData) entity);
+            taxDataService.updateTaxData((TaxData) entity);
         }
         else if (TYPE_NOTICE.equals(businessType))
         {
-            noticeMapper.updateNotice((Notice) entity);
+            noticeService.updateNotice((Notice) entity);
         }
     }
 }

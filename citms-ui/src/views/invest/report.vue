@@ -76,9 +76,11 @@
         </el-table-column>
         <el-table-column prop="financePerson" label="财务负责人" width="110" />
         <el-table-column prop="createTime" label="创建时间" width="160" />
-        <el-table-column label="操作" width="150" fixed="right" align="center">
+        <el-table-column label="操作" width="220" fixed="right" align="center">
           <template #default="{ row }">
             <el-button link type="primary" @click="handleEdit(row)">编辑</el-button>
+            <el-button v-if="row.auditStatus === 'DRAFT' || row.auditStatus === 'REJECTED'" link type="warning" @click="handleSubmitToAudit(row)">提交审核</el-button>
+            <el-button v-if="row.auditStatus === 'APPROVED' || row.auditStatus === 'PENDING'" link type="info" @click="handleViewChanges(row)">变更明细</el-button>
             <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
@@ -162,6 +164,16 @@
             </el-form-item>
           </el-col>
           <el-col :span="12">
+            <el-form-item label="项目负责人" prop="contactPerson">
+              <el-input v-model="form.contactPerson" placeholder="请输入项目负责人" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="负责人联系方式" prop="contactPhone">
+              <el-input v-model="form.contactPhone" placeholder="请输入联系方式" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
             <el-form-item label="总承包负责人" prop="generalContractorPerson">
               <el-input v-model="form.generalContractorPerson" placeholder="请输入" />
             </el-form-item>
@@ -227,9 +239,56 @@
           </el-col>
         </el-row>
       </el-form>
+
+      <!-- P5 T2: 附件管理（仅编辑已有项目时显示，businessId 须已存在） -->
+      <div v-if="isEdit && form.id" class="attach-section">
+        <div class="attach-section__head">
+          <span class="attach-section__title">项目附件</span>
+          <el-upload
+            :action="uploadUrl"
+            :with-credentials="true"
+            :show-file-list="false"
+            :on-success="handleUploadSuccess"
+            :on-error="handleUploadError"
+            :before-upload="beforeUpload"
+          >
+            <el-button type="primary" size="small" :loading="uploading">上传附件</el-button>
+          </el-upload>
+        </div>
+        <el-table v-if="attachments.length" :data="attachments" border size="small" style="width:100%">
+          <el-table-column label="文件名" min-width="220" show-overflow-tooltip>
+            <template #default="{ row }">
+              <el-button link type="primary" @click="handleDownloadAttachment(row)">{{ row.fileName }}</el-button>
+            </template>
+          </el-table-column>
+          <el-table-column label="大小" width="100" align="right">
+            <template #default="{ row }">{{ formatSize(row.fileSize) }}</template>
+          </el-table-column>
+          <el-table-column prop="uploadBy" label="上传人" width="100" />
+          <el-table-column prop="uploadTime" label="上传时间" width="160" />
+          <el-table-column label="操作" width="130" align="center">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="handleDownloadAttachment(row)">下载</el-button>
+              <el-button link type="danger" @click="handleRemoveAttachment(row)">删除</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+        <el-empty v-else description="暂无附件" :image-size="50" />
+      </div>
+
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
         <el-button type="primary" :loading="submitting" @click="submitForm">确定</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- R-10: 变更明细查看弹窗 -->
+    <el-dialog title="审核变更明细" v-model="changeDialogVisible" width="720px" append-to-body>
+      <div v-loading="changeLoading">
+        <ChangeCompare :changes="changeDetails" :fieldMeta="changeFieldMeta" />
+      </div>
+      <template #footer>
+        <el-button @click="changeDialogVisible = false">关闭</el-button>
       </template>
     </el-dialog>
   </div>
@@ -240,6 +299,10 @@ import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useDict } from '@/composables/useDict'
 import { listInvest, getInvest, addInvest, editInvest, removeInvest, exportInvest, importTemplate, importInvest } from '@/api/invest'
+import { addAndSubmitAudit, getChangeDetails, getAuditFields, listAudit } from '@/api/audit'
+import ChangeCompare from '@/components/ChangeCompare.vue'
+import { listAttachment, addAttachment, removeAttachment, downloadAttachment, uploadFile } from '@/api/attachment'
+import { API_BASE } from '@/config/constants'
 
 const { citms_industry, citms_area, citms_input_unit, citms_inv_status, citms_audit_status } = useDict(
   'citms_industry', 'citms_area', 'citms_input_unit', 'citms_inv_status', 'citms_audit_status'
@@ -256,15 +319,29 @@ const dialogTitle = ref('新增招商引资项目')
 const isEdit = ref(false)
 const fileInput = ref(null)
 
+// P5 T2: 附件管理
+const attachments = ref([])
+const uploading = ref(false)
+const uploadUrl = API_BASE + '/common/upload'
+
+// R-10: 变更明细查看
+const changeDialogVisible = ref(false)
+const changeDetails = ref([])
+const changeFieldMeta = ref({})
+const changeLoading = ref(false)
+
 const defaultForm = () => ({
   id: undefined, projectName: '', projectCode: '', industryType: '', investmentAmount: 0, receivedAmount: 0,
   paidAmount: 0, projectAddress: '', area: '', inputUnit: '', financePerson: '', financePhone: '',
+  contactPerson: '', contactPhone: '',
   generalContractorPerson: '', generalContractorContract: 0, progressInvestment: 0, projectStatus: 'IN_TALK',
   auditStatus: 'DRAFT', signTime: '', generalContractorProgress: '', companyName: '', constructionUnitName: '',
   agreementContent: '', isCompleted: 0, isIntendedContract: 0
 })
 const form = reactive(defaultForm())
 const formRef = ref(null)
+// R-03: 保存编辑前的原始值，用于提交审核时生成正确的 diff 基线
+const originalValues = ref({})
 const rules = {
   projectName: [{ required: true, message: '项目名称不能为空', trigger: 'blur' }],
   projectAddress: [{ required: true, message: '所在街道不能为空', trigger: 'blur' }],
@@ -305,12 +382,17 @@ function handleEdit(row) {
   dialogTitle.value = '编辑招商引资项目'
   getInvest(row.id).then((res) => {
     Object.assign(form, defaultForm(), res.data || {})
+    // R-03: 捕获编辑前的原始值，作为提交审核时的 diff 基线
+    originalValues.value = { ...(res.data || {}) }
     dialogVisible.value = true
+    loadAttachments(row.id) // P5 T2: 加载该项目附件
   })
 }
 
 function resetForm() {
   Object.assign(form, defaultForm())
+  originalValues.value = {} // R-03: 清空原始值快照
+  attachments.value = [] // P5 T2: 清空附件列表
   formRef.value && formRef.value.clearValidate()
 }
 
@@ -330,6 +412,222 @@ function submitForm() {
 function handleDelete(row) {
   ElMessageBox.confirm(`确认删除项目「${row.projectName}」？删除后可在回收站恢复。`, '提示', { type: 'warning' })
     .then(() => removeInvest(row.id)).then(() => { ElMessage.success('删除成功'); getList() })
+    .catch(() => {})
+}
+
+// P5 T3: 提交审核——组装 AuditRecord 并调 /citms/audit/add + /citms/audit/submit/{id}
+// R-03: 使用编辑前的原始值作为 diff 基线，确保 P4 引擎能正确生成变更明细
+function handleSubmitToAudit(row) {
+  // 获取原始值（编辑前快照），若不存在则用当前行值（兼容从列表直接提交）
+  const orig = originalValues.value && Object.keys(originalValues.value).length > 0
+    ? originalValues.value
+    : row
+
+  // 组装 proposedData：当前主表值（用户已保存的新值）
+  const proposedData = JSON.stringify({
+    projectName: row.projectName || '',
+    projectCode: row.projectCode || '',
+    industryType: row.industryType || '',
+    investmentAmount: row.investmentAmount != null ? String(row.investmentAmount) : '',
+    receivedAmount: row.receivedAmount != null ? String(row.receivedAmount) : '',
+    paidAmount: row.paidAmount != null ? String(row.paidAmount) : '',
+    projectContent: row.projectContent || '',
+    projectAddress: row.projectAddress || '',
+    area: row.area || '',
+    postalCode: row.postalCode || '',
+    constructionUnitName: row.constructionUnitName || '',
+    financePerson: row.financePerson || '',
+    financePhone: row.financePhone || '',
+    contactPerson: row.contactPerson || '',
+    contactPhone: row.contactPhone || '',
+    bankName: row.bankName || '',
+    bankAccount: row.bankAccount || '',
+    invoiceTitle: row.invoiceTitle || '',
+    agreementContent: row.agreementContent || '',
+    isIntendedContract: row.isIntendedContract != null ? String(row.isIntendedContract) : '',
+    inputUnit: row.inputUnit || '',
+    generalContractorPerson: row.generalContractorPerson || '',
+    generalContractorProgress: row.generalContractorProgress || '',
+    generalContractorContract: row.generalContractorContract != null ? String(row.generalContractorContract) : '',
+    generalContractorReceived: row.generalContractorReceived != null ? String(row.generalContractorReceived) : '',
+    generalContractorPaid: row.generalContractorPaid != null ? String(row.generalContractorPaid) : '',
+    generalContractorInputUnit: row.generalContractorInputUnit || '',
+    progressInvestment: row.progressInvestment != null ? String(row.progressInvestment) : '',
+    isCompleted: row.isCompleted != null ? String(row.isCompleted) : '',
+    projectStatus: row.projectStatus || '',
+    companyName: row.companyName || '',
+    investorName: row.investorName || '',
+    signTime: row.signTime || ''
+  })
+
+  // 组装 originalData：编辑前的原始值（作为 P4 diff 的旧值基线）
+  const originalData = JSON.stringify({
+    projectName: orig.projectName || '',
+    projectCode: orig.projectCode || '',
+    industryType: orig.industryType || '',
+    investmentAmount: orig.investmentAmount != null ? String(orig.investmentAmount) : '',
+    receivedAmount: orig.receivedAmount != null ? String(orig.receivedAmount) : '',
+    paidAmount: orig.paidAmount != null ? String(orig.paidAmount) : '',
+    projectContent: orig.projectContent || '',
+    projectAddress: orig.projectAddress || '',
+    area: orig.area || '',
+    postalCode: orig.postalCode || '',
+    constructionUnitName: orig.constructionUnitName || '',
+    financePerson: orig.financePerson || '',
+    financePhone: orig.financePhone || '',
+    contactPerson: orig.contactPerson || '',
+    contactPhone: orig.contactPhone || '',
+    bankName: orig.bankName || '',
+    bankAccount: orig.bankAccount || '',
+    invoiceTitle: orig.invoiceTitle || '',
+    agreementContent: orig.agreementContent || '',
+    isIntendedContract: orig.isIntendedContract != null ? String(orig.isIntendedContract) : '',
+    inputUnit: orig.inputUnit || '',
+    generalContractorPerson: orig.generalContractorPerson || '',
+    generalContractorProgress: orig.generalContractorProgress || '',
+    generalContractorContract: orig.generalContractorContract != null ? String(orig.generalContractorContract) : '',
+    generalContractorReceived: orig.generalContractorReceived != null ? String(orig.generalContractorReceived) : '',
+    generalContractorPaid: orig.generalContractorPaid != null ? String(orig.generalContractorPaid) : '',
+    generalContractorInputUnit: orig.generalContractorInputUnit || '',
+    progressInvestment: orig.progressInvestment != null ? String(orig.progressInvestment) : '',
+    isCompleted: orig.isCompleted != null ? String(orig.isCompleted) : '',
+    projectStatus: orig.projectStatus || '',
+    companyName: orig.companyName || '',
+    investorName: orig.investorName || '',
+    signTime: orig.signTime || ''
+  })
+
+  const auditPayload = {
+    businessType: 'INVESTMENT',
+    businessId: row.id,
+    applyType: 'UPDATE',
+    applyReason: `招商引资项目「${row.projectName}」数据更新申请`,
+    changeDetail: '业务页提交审核',
+    proposedData: proposedData,
+    originalData: originalData  // R-03: 传入原始值作为 diff 基线
+  }
+
+  // R-08/R-09: 原子化 add+submit（单事务，不留 DRAFT 残留）
+  addAndSubmitAudit(auditPayload).then((res) => {
+    ElMessage.success('已提交审核')
+    originalValues.value = {} // 清空快照
+    getList()
+  }).catch((err) => {
+    ElMessage.error((err && err.message) || '提交审核失败')
+  })
+}
+
+// R-10: 查看变更明细
+function handleViewChanges(row) {
+  changeDialogVisible.value = true
+  changeLoading.value = true
+  changeDetails.value = []
+  changeFieldMeta.value = {}
+  // 先获取字段元信息，再获取变更明细
+  getAuditFields('INVESTMENT').then((res) => {
+    const fields = res.data || res.rows || []
+    const meta = {}
+    fields.forEach((f) => { meta[f.name] = f })
+    changeFieldMeta.value = meta
+  }).catch(() => {})
+  // 查询该业务ID最新的审核记录
+  listAudit({ businessType: 'INVESTMENT', businessId: row.id, pageNum: 1, pageSize: 1 }).then((res) => {
+    const rows = res.rows || []
+    if (rows.length && rows[0].auditId) {
+      getChangeDetails(rows[0].auditId).then((r) => {
+        changeDetails.value = r.data || r.rows || []
+      }).catch(() => {})
+    }
+  }).catch(() => {}).finally(() => { changeLoading.value = false })
+}
+
+// P5 T2: 附件管理
+function loadAttachments(businessId) {
+  if (!businessId) { attachments.value = []; return }
+  listAttachment({ businessType: 'INVESTMENT', businessId, pageNum: 1, pageSize: 100 })
+    .then((res) => { attachments.value = res.rows || [] })
+    .catch(() => { attachments.value = [] })
+}
+
+// R-11 / D-5=B：附件下载改走鉴权端点 /citms/attachment/download/{id}
+// 不再直接访问 /profile/** 静态映射（无鉴权），下载行为统一由后端双重校验（功能权限 + 数据权限）
+function handleDownloadAttachment(row) {
+  downloadAttachment(row.id).then((resp) => {
+    const blob = resp.data
+    // 业务异常时后端返回 JSON（blob.type 含 application/json），解析后提示，避免下载到错误页
+    if (blob && blob.type && blob.type.indexOf('application/json') !== -1) {
+      blob.text().then((text) => {
+        try {
+          const j = JSON.parse(text)
+          ElMessage.error(j.msg || '附件下载失败')
+        } catch (e) {
+          ElMessage.error('附件下载失败')
+        }
+      })
+      return
+    }
+    const url = window.URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = row.fileName || 'attachment'
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    window.URL.revokeObjectURL(url)
+  }).catch(() => ElMessage.error('附件下载失败'))
+}
+
+function formatSize(bytes) {
+  if (bytes == null || bytes === 0) return '0 B'
+  const units = ['B', 'KB', 'MB', 'GB']
+  let i = 0, n = bytes
+  while (n >= 1024 && i < units.length - 1) { n /= 1024; i++ }
+  return n.toFixed(i === 0 ? 0 : 1) + ' ' + units[i]
+}
+
+// R-11: 保存当前上传文件大小
+let currentUploadSize = 0
+
+function beforeUpload(file) {
+  const isLt20M = file.size / 1024 / 1024 < 20
+  if (!isLt20M) {
+    ElMessage.warning('附件大小不能超过 20MB')
+    return false
+  }
+  currentUploadSize = file.size
+  uploading.value = true
+  return true
+}
+
+function handleUploadSuccess(response) {
+  uploading.value = false
+  const res = response
+  if (res && res.code === 0) {
+    // 登记关联元数据（R-11: 传入真实 fileSize）
+    addAttachment({
+      businessType: 'INVESTMENT',
+      businessId: form.id,
+      fileName: res.originalFilename || res.newFileName,
+      filePath: res.fileName,
+      fileSize: currentUploadSize
+    }).then(() => {
+      ElMessage.success('附件上传成功')
+      loadAttachments(form.id)
+    }).catch(() => {})
+  } else {
+    ElMessage.error((res && res.msg) || '上传失败')
+  }
+}
+
+function handleUploadError() {
+  uploading.value = false
+  ElMessage.error('附件上传失败')
+}
+
+function handleRemoveAttachment(row) {
+  ElMessageBox.confirm(`确认删除附件「${row.fileName}」？`, '提示', { type: 'warning' })
+    .then(() => removeAttachment(row.id))
+    .then(() => { ElMessage.success('删除成功'); loadAttachments(form.id) })
     .catch(() => {})
 }
 
@@ -396,4 +694,7 @@ onMounted(() => getList())
 .table-card__title { font-weight: 600; font-size: 15px; }
 .table-card__tools { display: flex; gap: 8px; }
 .pager { margin-top: 14px; justify-content: flex-end; }
+.attach-section { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--el-border-color-lighter); }
+.attach-section__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.attach-section__title { font-weight: 600; font-size: 14px; }
 </style>

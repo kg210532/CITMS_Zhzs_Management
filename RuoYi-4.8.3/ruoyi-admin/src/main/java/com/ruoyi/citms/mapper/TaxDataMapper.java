@@ -33,4 +33,7 @@ public interface TaxDataMapper
 
     /** 逻辑删除（按主键数组） */
     public int deleteTaxDataByIds(String[] ids);
+
+    /** P5 T4: 审核状态回流——按主键更新 audit_status */
+    public int updateAuditStatusById(java.util.Map<String, Object> params);
 }

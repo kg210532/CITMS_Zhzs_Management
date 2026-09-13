@@ -33,4 +33,7 @@ public interface LandTransferMapper
 
     /** 按前缀取最大地块编号（自动编号用） */
     public String selectMaxPlotNumberByPrefix(String prefix);
+
+    /** P5 T4: 审核状态回流——按主键更新 audit_status */
+    public int updateAuditStatusById(java.util.Map<String, Object> params);
 }
