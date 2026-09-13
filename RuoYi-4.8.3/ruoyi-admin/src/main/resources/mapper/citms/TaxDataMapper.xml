@@ -23,6 +23,7 @@
         <result column="audit_status"         property="auditStatus"/>
         <result column="is_archived"          property="isArchived"/>
         <result column="is_deleted"           property="isDeleted"/>
+        <result column="version"              property="version"/>
         <result column="create_by"            property="createBy"/>
         <result column="create_time"          property="createTime"/>
         <result column="update_by"            property="updateBy"/>
@@ -32,7 +33,7 @@
     <sql id="selectTaxDataVo">
         select id, tax_id, enterprise_id, enterprise_name, tax_id_number, tax_period, tax_type,
                tax_amount, district_amount, tax_year, tax_month, reporter_id,
-               dept_id, user_id, report_time, audit_status, is_archived, is_deleted,
+               dept_id, user_id, report_time, audit_status, is_archived, is_deleted, version,
                create_by, create_time, update_by, update_time
         from citms_tax_data i
     </sql>
@@ -147,10 +148,15 @@
             <if test="reportTime != null">report_time = #{reportTime},</if>
             <if test="auditStatus != null and auditStatus != ''">audit_status = #{auditStatus},</if>
             <if test="isArchived != null">is_archived = #{isArchived},</if>
+            version = version + 1,
             <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
             update_time = sysdate()
         </set>
         where id = #{id}
+        <!-- P5-修复② 乐观锁：version 与读取时不一致则影响 0 行，Service 层据此抛异常 -->
+        <if test="version != null">
+            and version = #{version}
+        </if>
     </update>
 
     <update id="deleteTaxDataByIds" parameterType="String">

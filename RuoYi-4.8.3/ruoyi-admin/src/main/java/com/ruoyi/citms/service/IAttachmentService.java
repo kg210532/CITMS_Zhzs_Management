@@ -24,6 +24,23 @@ public interface IAttachmentService
      */
     int insertAttachment(Attachment attachment);
 
+    /**
+     * 下载前取数（R-11 / D-5=B）。
+     *
+     * <p>与 {@link #selectAttachmentById} 的区别仅在语义：本方法专供下载端点调用，
+     * 除数据权限越权守卫外，额外校验 filePath 非空，使下载失败原因可区分
+     * （越权 vs 元数据缺失）。</p>
+     *
+     * <p><b>注意：入参必须是实体而非裸 id</b>。{@code @DataScope} 切面只对首个
+     * {@code BaseEntity} 入参注入 {@code params.dataScope}，传裸 Long 会导致
+     * 数据权限条件静默丢失（守卫失效）。</p>
+     *
+     * @param attachment 仅需 setId 的附件实体
+     * @return 校验通过的附件记录（含 filePath / fileName）
+     * @throws com.ruoyi.common.exception.ServiceException 越权或路径缺失时抛出
+     */
+    Attachment selectAttachmentForDownload(Attachment attachment);
+
     /** 逻辑删除（按主键数组，带越权守卫） */
     int deleteAttachmentByIds(Attachment attachment);
 

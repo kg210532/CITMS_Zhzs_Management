@@ -9,6 +9,9 @@ import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.common.core.text.Convert;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.ShiroUtils;
+import com.ruoyi.common.utils.StringUtils;
+import com.ruoyi.common.utils.file.FileTypeUtils;
+import com.ruoyi.common.utils.uuid.IdUtils;
 import com.ruoyi.citms.domain.Attachment;
 import com.ruoyi.citms.mapper.AttachmentMapper;
 import com.ruoyi.citms.service.IAttachmentService;
@@ -48,6 +51,24 @@ public class AttachmentServiceImpl implements IAttachmentService
     }
 
     @Override
+    @DataScope(deptAlias = "a", userAlias = "a")
+    public Attachment selectAttachmentForDownload(Attachment attachment)
+    {
+        // 必须传入实体（而非裸 id）：@DataScope 切面只为 BaseEntity 型首参注入
+        // params.dataScope，否则数据权限条件会静默失效
+        Attachment record = attachmentMapper.selectAttachmentByIdAuth(attachment);
+        if (record == null)
+        {
+            throw new ServiceException("您没有该数据的权限，请联系管理员添加权限");
+        }
+        if (StringUtils.isEmpty(record.getFilePath()))
+        {
+            throw new ServiceException("附件存储路径缺失，无法下载");
+        }
+        return record;
+    }
+
+    @Override
     public int insertAttachment(Attachment attachment)
     {
         String loginName = ShiroUtils.getLoginName();
@@ -70,6 +91,26 @@ public class AttachmentServiceImpl implements IAttachmentService
         SysUser user = ShiroUtils.getSysUser();
         attachment.setDeptId(user != null ? user.getDeptId() : null);
         attachment.setUserId(userId);
+
+        // P1 旧列补齐（方案 A 保留旧结构，三列均为 NOT NULL，不写则 INSERT 失败）：
+        // ① attachment_id —— 业务唯一标识（UNIQUE uk_attach_id，varchar(32)）
+        //    必须用 fastSimpleUUID()：去横线 32 位，恰好填满列宽；
+        //    fastUUID() 为带横线 36 位，会触发 Data too long 截断错误
+        if (StringUtils.isEmpty(attachment.getAttachmentId()))
+        {
+            attachment.setAttachmentId(IdUtils.fastSimpleUUID());
+        }
+        // ② file_type —— 文件名后缀，非法/无后缀时回退 octet-stream 语义占位
+        if (StringUtils.isEmpty(attachment.getFileType()))
+        {
+            String ext = FileTypeUtils.getFileType(attachment.getFileName());
+            attachment.setFileType(StringUtils.isEmpty(ext) ? "unknown" : ext.toLowerCase());
+        }
+        // ③ uploader_id —— 上传人用户ID
+        if (attachment.getUploaderId() == null)
+        {
+            attachment.setUploaderId(userId);
+        }
         return attachmentMapper.insertAttachment(attachment);
     }
 

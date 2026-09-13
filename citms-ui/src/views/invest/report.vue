@@ -258,7 +258,7 @@
         <el-table v-if="attachments.length" :data="attachments" border size="small" style="width:100%">
           <el-table-column label="文件名" min-width="220" show-overflow-tooltip>
             <template #default="{ row }">
-              <a :href="resolveUrl(row.filePath)" target="_blank" class="attach-link">{{ row.fileName }}</a>
+              <el-button link type="primary" @click="handleDownloadAttachment(row)">{{ row.fileName }}</el-button>
             </template>
           </el-table-column>
           <el-table-column label="大小" width="100" align="right">
@@ -266,8 +266,9 @@
           </el-table-column>
           <el-table-column prop="uploadBy" label="上传人" width="100" />
           <el-table-column prop="uploadTime" label="上传时间" width="160" />
-          <el-table-column label="操作" width="80" align="center">
+          <el-table-column label="操作" width="130" align="center">
             <template #default="{ row }">
+              <el-button link type="primary" @click="handleDownloadAttachment(row)">下载</el-button>
               <el-button link type="danger" @click="handleRemoveAttachment(row)">删除</el-button>
             </template>
           </el-table-column>
@@ -300,7 +301,7 @@ import { useDict } from '@/composables/useDict'
 import { listInvest, getInvest, addInvest, editInvest, removeInvest, exportInvest, importTemplate, importInvest } from '@/api/invest'
 import { addAndSubmitAudit, getChangeDetails, getAuditFields, listAudit } from '@/api/audit'
 import ChangeCompare from '@/components/ChangeCompare.vue'
-import { listAttachment, addAttachment, removeAttachment, uploadFile } from '@/api/attachment'
+import { listAttachment, addAttachment, removeAttachment, downloadAttachment, uploadFile } from '@/api/attachment'
 import { API_BASE } from '@/config/constants'
 
 const { citms_industry, citms_area, citms_input_unit, citms_inv_status, citms_audit_status } = useDict(
@@ -548,10 +549,32 @@ function loadAttachments(businessId) {
     .catch(() => { attachments.value = [] })
 }
 
-function resolveUrl(filePath) {
-  if (!filePath) return ''
-  // filePath 形如 /profile/upload/2026/...，经 Vite 代理透传到后端
-  return API_BASE + filePath
+// R-11 / D-5=B：附件下载改走鉴权端点 /citms/attachment/download/{id}
+// 不再直接访问 /profile/** 静态映射（无鉴权），下载行为统一由后端双重校验（功能权限 + 数据权限）
+function handleDownloadAttachment(row) {
+  downloadAttachment(row.id).then((resp) => {
+    const blob = resp.data
+    // 业务异常时后端返回 JSON（blob.type 含 application/json），解析后提示，避免下载到错误页
+    if (blob && blob.type && blob.type.indexOf('application/json') !== -1) {
+      blob.text().then((text) => {
+        try {
+          const j = JSON.parse(text)
+          ElMessage.error(j.msg || '附件下载失败')
+        } catch (e) {
+          ElMessage.error('附件下载失败')
+        }
+      })
+      return
+    }
+    const url = window.URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = row.fileName || 'attachment'
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    window.URL.revokeObjectURL(url)
+  }).catch(() => ElMessage.error('附件下载失败'))
 }
 
 function formatSize(bytes) {
@@ -674,6 +697,4 @@ onMounted(() => getList())
 .attach-section { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--el-border-color-lighter); }
 .attach-section__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .attach-section__title { font-weight: 600; font-size: 14px; }
-.attach-link { color: var(--el-color-primary); text-decoration: none; }
-.attach-link:hover { text-decoration: underline; }
 </style>

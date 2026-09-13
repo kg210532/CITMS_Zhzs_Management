@@ -15,6 +15,7 @@
         <result column="publish_time" property="publishTime"/>
         <result column="status" property="status"/>
         <result column="is_deleted" property="isDeleted"/>
+        <result column="version" property="version"/>
         <result column="dept_id" property="deptId"/>
         <result column="user_id" property="userId"/>
         <result column="create_by" property="createBy"/>
@@ -25,7 +26,7 @@
 
     <sql id="Base_Column_List">
         i.id, i.notice_id, i.title, i.notice_type, i.content, i.remind_method,
-        i.publisher_id, i.publish_time, i.status, i.is_deleted,
+        i.publisher_id, i.publish_time, i.status, i.is_deleted, i.version,
         i.dept_id, i.user_id, i.create_by, i.create_time, i.update_by, i.update_time
     </sql>
 
@@ -82,10 +83,15 @@
             <if test="status != null and status != ''">status = #{status},</if>
             <if test="deptId != null">dept_id = #{deptId},</if>
             <if test="userId != null">user_id = #{userId},</if>
+            version = version + 1,
             update_by = #{updateBy},
             update_time = #{updateTime}
         </set>
         WHERE id = #{id} AND is_deleted = 0
+        <!-- P5-修复② 乐观锁：version 与读取时不一致则影响 0 行，Service 层据此抛异常 -->
+        <if test="version != null">
+            AND version = #{version}
+        </if>
     </update>
 
     <update id="deleteNoticeByIds" parameterType="Long[]">

@@ -7,12 +7,15 @@
     <!-- 显式 resultMap：本项目 mybatis 关闭了下划线转驼峰，必须逐列声明 -->
     <resultMap type="com.ruoyi.citms.domain.Attachment" id="AttachmentResult">
         <id column="id" property="id"/>
+        <result column="attachment_id" property="attachmentId"/>
         <result column="business_type" property="businessType"/>
         <result column="business_id" property="businessId"/>
         <result column="file_name" property="fileName"/>
         <result column="file_path" property="filePath"/>
         <result column="file_size" property="fileSize"/>
+        <result column="file_type" property="fileType"/>
         <result column="upload_by" property="uploadBy"/>
+        <result column="uploader_id" property="uploaderId"/>
         <result column="upload_time" property="uploadTime"/>
         <result column="dept_id" property="deptId"/>
         <result column="user_id" property="userId"/>
@@ -24,8 +27,8 @@
     </resultMap>
 
     <sql id="Base_Column_List">
-        a.id, a.business_type, a.business_id, a.file_name, a.file_path, a.file_size,
-        a.upload_by, a.upload_time, a.dept_id, a.user_id, a.is_deleted,
+        a.id, a.attachment_id, a.business_type, a.business_id, a.file_name, a.file_path, a.file_size,
+        a.file_type, a.upload_by, a.uploader_id, a.upload_time, a.dept_id, a.user_id, a.is_deleted,
         a.create_by, a.create_time, a.update_by, a.update_time
     </sql>
 
@@ -56,13 +59,17 @@
         ${params.dataScope}
     </select>
 
+    <!-- P1 旧列 attachment_id / file_type / uploader_id 为 NOT NULL（attachment_id 另带 UNIQUE），
+         方案 A 保留旧列故必须一并写入，否则 INSERT 报 "doesn't have a default value" -->
     <insert id="insertAttachment" parameterType="com.ruoyi.citms.domain.Attachment" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO citms_attachment
-        (business_type, business_id, file_name, file_path, file_size, upload_by, upload_time,
-         dept_id, user_id, is_deleted, create_by, create_time, update_by, update_time)
+        (attachment_id, business_type, business_id, file_name, file_path, file_size, file_type,
+         upload_by, uploader_id, upload_time, dept_id, user_id, is_deleted,
+         create_by, create_time, update_by, update_time)
         VALUES
-        (#{businessType}, #{businessId}, #{fileName}, #{filePath}, #{fileSize}, #{uploadBy}, #{uploadTime},
-         #{deptId}, #{userId}, 0, #{createBy}, #{createTime}, #{updateBy}, #{updateTime})
+        (#{attachmentId}, #{businessType}, #{businessId}, #{fileName}, #{filePath}, #{fileSize}, #{fileType},
+         #{uploadBy}, #{uploaderId}, #{uploadTime}, #{deptId}, #{userId}, 0,
+         #{createBy}, #{createTime}, #{updateBy}, #{updateTime})
     </insert>
 
     <update id="deleteAttachmentByIds" parameterType="Long[]">

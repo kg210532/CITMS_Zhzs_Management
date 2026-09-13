@@ -20,6 +20,7 @@
 | P4 | 2026-09-03 | 审核工作流 + 公告富文本 + IDOR 越权修复 | ✅ 已完成 |
 | P5 | 2026-09-10 | 招商完整闭环（T1字段/T2附件/T3提交审核/T4状态回流） | ✅ 已完成 |
 | P5-修复 | 2026-09-13 | 招商闭环对齐 P3/P4 基线（R-00~R-16 第 0~3 批修复 + 全量回归） | ✅ 已完成 |
+| P5-修复·收尾 | 2026-09-13 | 关闭遗留项（R-11 鉴权下载 / R-12 权限泛化 / 乐观锁铺齐 4 业务表） | ✅ 已完成 |
 
 ---
 
@@ -516,3 +517,109 @@
   - 代码内注释存在标签错位：`InvestProjectServiceImpl` 将乐观锁标注为 `R-14`（计划中 R-14 为 slf4j 改造），仅注释层面，不影响功能
 - **版本留痕**：分支 `feature/p5-invest-loop`，本地提交 + 标签 `v0.5-P5-invest-closure`。
 - **下一步建议**：① 补 R-11 鉴权下载 + R-12 权限泛化，彻底关闭 D-5；② 将 `version` 乐观锁铺齐其余 4 个业务表；③ 分支合入 `master`；④ 进入 P6 数据统计模块。
+
+---
+
+## P5-修复·收尾 阶段 · 关闭遗留项（2026-09-13）
+
+> 状态：✅ 已完成（2026-09-13）。
+> **范围**：落实上一轮列出的遗留项——① R-11 后端鉴权下载 + R-12 权限泛化（彻底关闭 D-5）；② `version` 乐观锁铺齐其余 4 个业务表。
+> **约束**：仅推送到分支 `feature/p5-invest-loop`，**暂不合并 master**，**暂不启动 P6 编码**。
+
+### 一、完成事项
+
+#### ①-1 R-11 鉴权下载（D-5=B 落地）
+
+| 层 | 改动 | 说明 |
+|----|------|------|
+| 接口 | `IAttachmentService.selectAttachmentForDownload(Attachment)` | 新增下载专用取数方法 |
+| 服务 | `AttachmentServiceImpl.selectAttachmentForDownload` | `@DataScope(deptAlias="a", userAlias="a")` + 授权查询守卫；额外校验 `filePath` 非空，区分「越权」与「元数据缺失」 |
+| 控制器 | `AttachmentController` 新增 `GET /citms/attachment/download/{id}` | Shiro 功能权限 + 部门数据权限双重校验后，按 `file_path` 定位物理文件以附件形式写出 |
+| 前端 API | `citms-ui/src/api/attachment.js` 新增 `downloadAttachment(id)` | `responseType: 'blob'` |
+| 前端页面 | `views/invest/report.vue` | 文件名改为可点击下载 + 操作列新增「下载」按钮；`handleDownloadAttachment` 处理 blob、并在后端返回 JSON 业务异常时解析提示；移除原 `resolveUrl` 与 `.attach-link` 样式 |
+
+- 下载路径解析：`RuoYiConfig.getProfile() + FileUtils.stripPrefix(filePath)`（与 RuoYi `resourceDownload` 同一口径）；并复用 `FileUtils.checkAllowDownload` 做目录上跳/扩展名白名单校验。
+- **替代原无鉴权链路**：原先前端 `<a href="/profile/...">` 直连静态映射，任何登录用户知道路径即可下载；现统一走后端鉴权端点。
+
+#### ①-2 R-12 附件权限泛化
+
+| 项 | 内容 |
+|----|------|
+| 新权限 | 读 `citms:attachment:list`（菜单 2107）、写 `citms:attachment:report`（菜单 2108），均为 `F` 型按钮，挂在 2002 信息上报下 |
+| 控制器 | `AttachmentController` 全部端点由 `citms:invest:list` / `citms:invest:report` 改为 `citms:attachment:*`，解除附件对招商模块的权限耦合 |
+| SQL | 新建 `sql/p5_04_attachment_permissions.sql`（沿用 4.8.3 旧表列 `url/target/is_refresh/menu_type`，`ON DUPLICATE KEY UPDATE` 幂等） |
+| 授权口径 | 读权限授全 7 角色（与其它模块 `list` 一致）；写权限仅授 reporter/leader/admin_citms/admin（与其它模块 `report` 一致）→ **授权范围与原先一致，前端行为不变** |
+| 实测 | 2107 命中 7 角色、2108 命中 4 角色 |
+
+#### ② version 乐观锁铺齐其余 4 个业务表
+
+在 `citms_investment_project` 既有实现基础上，把同一机制复制到建设 / 土地 / 税务 / 公告 4 个模块：
+
+| 层 | 改动 |
+|----|------|
+| 数据库 | 新建 `sql/p5_05_version_optimistic_lock.sql`，逐表 `information_schema` 判断后幂等 `ALTER`，列定义与投资表一致：`INT NOT NULL DEFAULT 0 COMMENT '乐观锁版本号'` |
+| 实体 | 4 个 domain（`ConstructionProject` / `LandTransfer` / `TaxData` / `Notice`）新增 `version` 字段 + getter/setter |
+| Mapper XML | 4 个 XML 的 resultMap 新增 `version` 映射、列清单（`selectXxxVo` / `Base_Column_List`）补 `version`、`update` 增 `version = version + 1` 与 `<if test="version != null">and version = #{version}</if>` |
+| 服务 | 4 个 ServiceImpl 的 `updateXxx` 改为接收影响行数，`rows == 0 && version != null` 时抛 `ServiceException("数据已被其他用户修改，请刷新后重试")` |
+
+- 关键前置校验：4 个 `selectXxxByIdAuth` 均复用含 `version` 的列清单，确保 `existing.getVersion()` 非 null，否则 `<if>` 会跳过 WHERE 子句导致锁失效。
+- 覆盖现状：至此 **5 个业务表**（投资 / 建设 / 土地 / 税务 / 公告）全部具备乐观锁。
+
+#### ①-3 修复过程中发现并修掉的 2 个既有缺陷
+
+> 均由本轮新增的附件全链路测试首次暴露（此前 8 套 E2E 均未覆盖附件新增/下载路径）。
+
+**缺陷 A — 附件登记 INSERT 必然失败（R-07 方案 A 遗留）**
+
+- **现象**：`/citms/attachment/add` 报 `Field 'attachment_id' doesn't have a default value`。
+- **根因**：R-07 采用方案 A「旧表加列、保留旧列」，`citms_attachment` 的 P1 旧列 `attachment_id`（`NOT NULL` + `UNIQUE uk_attach_id`）、`file_type`（`NOT NULL`）、`uploader_id`（`NOT NULL`）均无默认值，而 P5 的 INSERT 只写新列 → 三条 NOT NULL 全部未满足。
+- **修复**（尊重方案 A，不改表结构，只补写入）：
+  - `Attachment` 实体补 `attachmentId` / `fileType` / `uploaderId` 三字段；resultMap、`Base_Column_List`、INSERT 同步补齐；
+  - Service 生成取值：`attachmentId = IdUtils.fastSimpleUUID()`、`fileType = FileTypeUtils.getFileType(fileName)`（空则 `unknown`）、`uploaderId = 当前用户ID`。
+- **踩坑**：首版误用 `IdUtils.fastUUID()`（带横线 36 位），超出 `varchar(32)` 报 `Data too long`；须用 **`fastSimpleUUID()`**（去横线 32 位）。
+
+**缺陷 B — 数据权限守卫可被签名绕过（高危）**
+
+- **现象**：`viewer1`（dept 201 / scope=3 本部门）成功下载到 `reporter1`（dept 2031）的附件，跨部门越权，且下载的是**真实文件字节**。
+- **根因**：`@DataScope` 切面在 `DataScopeAspect.dataScopeFilter` 中通过 `joinPoint.getArgs()[0] instanceof BaseEntity` 注入 `params.dataScope`。首版新方法签名为 `selectAttachmentForDownload(Long id)`，**首参是裸 `Long` 而非 `BaseEntity`**，切面判定不成立 → 计算出数据权限 SQL 却无处注入 → 守卫静默失效、SQL 退化为无权限条件。
+- **修复**：签名改为 `selectAttachmentForDownload(Attachment attachment)`，控制器构造实体传入；并在接口与实现处补注释说明该约束。
+- **教训（已固化为项目约定）**：**凡带 `@DataScope` 的服务方法，首参必须是 `BaseEntity` 子类实体，绝不能传裸 id/基本类型**——否则数据权限静默失效且无任何报错，属高危陷阱。
+
+### 二、验证结果（新增专项 + 全量回归）
+
+#### 新增 `e2e_p5fix_test.py`（23 项断言，全绿）
+
+| 组 | 断言 | 结果 |
+|----|------|------|
+| [A] R-12 权限泛化 | A1 6 角色均可读 `/citms/attachment/list`；A2 只读角色 viewer1 新增被拒（`citms:attachment:report` 无权限）；A3 reporter1 新增成功 | ✅ 3/3 |
+| [B] R-11 鉴权下载 | B1 本部门下载成功（HTTP 200 + `application/octet-stream` + 字节数一致）；**B2 跨部门下载被拒且未泄漏文件字节**；B3 `admin_citms` 全量权限下载成功；B4 不存在 id 被拒 | ✅ 4/4 |
+| [C] version 乐观锁 ×4 | 每模块 C1 列表返回 `version` 非 null（resultMap/列清单接线）；C2 连续两次编辑均成功（乐观锁未误拦正常写入）；C3 两次编辑后 `version` 由 0 → 2（`version = version + 1` 生效） | ✅ 16/16 |
+
+测试自带清理（含 `E2E_乐观锁_%` 前缀兜底），可重复运行。
+
+#### 全量回归（8 套件，全部通过）
+
+| 套件 | 结果 |
+|------|------|
+| `e2e_p4_audit_test.py` | ✅ 16/16 PASS |
+| `e2e_audit_test.py` | ✅ PASS |
+| `e2e_invest_test.py` | ✅ PASS |
+| `e2e_construct_test.py` | ✅ PASS（编辑路径经受乐观锁改造未回归） |
+| `e2e_land_test.py` | ✅ PASS（同上） |
+| `e2e_notice_test.py` | ✅ PASS（同上） |
+| `e2e_tax_test.py` | ✅ PASS（同上） |
+| `e2e_idor_test.py` | ✅ PASS（越权/自审拦截） |
+
+**构建**：后端 `mvn -o clean package -DskipTests` ✅；前端 `vite build` ✅（3.35s）。
+**默认态校验**：`application.yml` 的 `captchaEnabled: true` 未被修改，验证码开关保持交付默认（E2E 仅以启动参数 `--shiro.user.captchaEnabled=false` 临时覆盖）。
+
+### 三、结论 / 产出
+
+- **D-5 彻底关闭**：附件下载由无鉴权的 `/profile/**` 静态映射改为 `GET /citms/attachment/download/{id}`，经 Shiro 功能权限 + 部门数据权限双重校验；越权下载经实测被拦截且不泄漏文件字节。
+- **R-12 落地**：附件权限与招商模块解耦，`citms:attachment:list` / `citms:attachment:report` 已播种并授权，授权范围与原 `citms:invest:*` 一致，前端行为无变化。
+- **乐观锁全覆盖**：5 个业务表（投资/建设/土地/税务/公告）均具备 `version` 乐观锁，`rows == 0` 时抛出可读异常而非静默丢更新。
+- **额外收益**：修复了 2 个此前无测试覆盖的既有缺陷——附件登记 INSERT 必然失败（R-07 方案 A 遗留）、数据权限守卫因方法签名不当而静默失效（高危）。二者此前**均未被任何测试发现**，说明附件链路的测试空白已补齐。
+- **约束守住**：仅新增/修改 `com.ruoyi.citms` 包与 `citms_` 表；未改若依原生表与框架；Mapper XML 位于 `src/main/resources/mapper/citms/`；显式 resultMap；列表均经 PageHelper。
+- **新增文件**：`sql/p5_04_attachment_permissions.sql`、`sql/p5_05_version_optimistic_lock.sql`、`e2e_p5fix_test.py`。
+- **版本留痕**：分支 `feature/p5-invest-loop`（**未合并 master**，按指示）。
+- **下一步（本轮不做）**：分支合入 `master`；进入 P6 数据统计模块；`e2e_p5_invest_closure_test.py` 与 `P5_修复完成报告.md` 仍为缺项（P5 闭环已由 P4 专项 + `e2e_p5fix_test.py` 覆盖）。

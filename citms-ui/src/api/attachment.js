@@ -19,6 +19,13 @@ export function removeAttachment(ids) {
   return request({ url: BASE + '/remove', method: 'post', data: { ids } })
 }
 
+// R-11 / D-5=B：鉴权下载（替代无鉴权的 /profile/** 静态映射）
+// 后端双重校验：Shiro 功能权限 citms:attachment:list + 部门数据权限守卫。
+// 返回二进制流；若为业务异常，后端返回 JSON（blob.type 含 application/json），由调用方解析提示。
+export function downloadAttachment(id) {
+  return request({ url: BASE + '/download/' + id, method: 'get', responseType: 'blob' })
+}
+
 // 文件落盘：复用 RuoYi /common/upload（multipart/form-data）
 // 返回完整 AjaxResult: { url, fileName, newFileName, originalFilename }
 export function uploadFile(file) {

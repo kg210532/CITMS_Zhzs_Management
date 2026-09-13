@@ -21,6 +21,12 @@ public class Attachment extends BaseEntity
     /** 内部主键 */
     private Long id;
 
+    /**
+     * 附件唯一标识（兼容 P1 旧列 attachment_id，NOT NULL + UNIQUE uk_attach_id）。
+     * 新记录由 Service 生成，保持与 audit_id / notice_id 一致的业务编号语义。
+     */
+    private String attachmentId;
+
     /** 业务类型(字典:citms_business_type) */
     private String businessType;
 
@@ -36,8 +42,14 @@ public class Attachment extends BaseEntity
     /** 文件大小(字节) */
     private Long fileSize;
 
-    /** 上传人 */
+    /** 文件类型后缀(兼容 P1 旧列 file_type，NOT NULL)，由 Service 从文件名推导 */
+    private String fileType;
+
+    /** 上传人（登录名） */
     private String uploadBy;
+
+    /** 上传人用户ID（兼容 P1 旧列 uploader_id，NOT NULL） */
+    private Long uploaderId;
 
     /** 上传时间 */
     @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss")
@@ -54,6 +66,8 @@ public class Attachment extends BaseEntity
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
+    public String getAttachmentId() { return attachmentId; }
+    public void setAttachmentId(String attachmentId) { this.attachmentId = attachmentId; }
     public String getBusinessType() { return businessType; }
     public void setBusinessType(String businessType) { this.businessType = businessType; }
     public Long getBusinessId() { return businessId; }
@@ -64,8 +78,12 @@ public class Attachment extends BaseEntity
     public void setFilePath(String filePath) { this.filePath = filePath; }
     public Long getFileSize() { return fileSize; }
     public void setFileSize(Long fileSize) { this.fileSize = fileSize; }
+    public String getFileType() { return fileType; }
+    public void setFileType(String fileType) { this.fileType = fileType; }
     public String getUploadBy() { return uploadBy; }
     public void setUploadBy(String uploadBy) { this.uploadBy = uploadBy; }
+    public Long getUploaderId() { return uploaderId; }
+    public void setUploaderId(Long uploaderId) { this.uploaderId = uploaderId; }
     public Date getUploadTime() { return uploadTime; }
     public void setUploadTime(Date uploadTime) { this.uploadTime = uploadTime; }
     public Long getDeptId() { return deptId; }
@@ -77,9 +95,9 @@ public class Attachment extends BaseEntity
 
     @Override
     public String toString() {
-        return "Attachment{id=" + id + ", businessType=" + businessType
+        return "Attachment{id=" + id + ", attachmentId=" + attachmentId + ", businessType=" + businessType
                 + ", businessId=" + businessId + ", fileName=" + fileName
-                + ", filePath=" + filePath + ", fileSize=" + fileSize
-                + ", uploadBy=" + uploadBy + ", isDeleted=" + isDeleted + "}";
+                + ", filePath=" + filePath + ", fileSize=" + fileSize + ", fileType=" + fileType
+                + ", uploadBy=" + uploadBy + ", uploaderId=" + uploaderId + ", isDeleted=" + isDeleted + "}";
     }
 }

@@ -124,7 +124,7 @@ public class InvestProjectServiceImpl implements IInvestProjectService
         existing.setUpdateTime(new Date());
         // 上报人/部门/编号/创建信息为系统归属字段，编辑时保持不变
         int rows = investProjectMapper.updateInvestmentProject(existing);
-        // R-14: 乐观锁——version 不匹配说明并发修改，抛异常回滚
+        // P5-修复② 乐观锁：version 不匹配说明并发修改，抛异常回滚
         if (rows == 0 && existing.getVersion() != null)
         {
             throw new ServiceException("数据已被其他用户修改，请刷新后重试");
