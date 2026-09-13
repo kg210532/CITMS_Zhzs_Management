@@ -24,4 +24,11 @@ public interface IConstructionProjectService
 
     /** Excel 批量导入；返回处理结果描述信息 */
     public String importConstructionProject(List<ConstructionProject> constructionProjectList, boolean updateSupport, String operName);
+
+    /**
+     * P6-2 从招商项目带入：按 §四.3 显式字段映射（禁反射）从招商项目复制 12 个字段，
+     * 返回预填 ConstructionProject 供前端填充表单（不落库草稿）。
+     * 父项不存在或已逻辑删除时返回 null。
+     */
+    public ConstructionProject bringFromInvest(Long investmentProjectId);
 }

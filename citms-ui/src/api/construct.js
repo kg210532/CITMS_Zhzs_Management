@@ -39,6 +39,11 @@ export function importTemplate() {
   return request({ url: BASE + '/importTemplate', method: 'get', responseType: 'blob' })
 }
 
+// P6-2 从招商项目带入（返回预填 DTO，不落库）
+export function bringFromInvest(investId) {
+  return request({ url: BASE + '/bringFromInvest/' + investId, method: 'get' })
+}
+
 // 导入（multipart/form-data）
 export function importConstruct(file, updateSupport = false) {
   const formData = new FormData()

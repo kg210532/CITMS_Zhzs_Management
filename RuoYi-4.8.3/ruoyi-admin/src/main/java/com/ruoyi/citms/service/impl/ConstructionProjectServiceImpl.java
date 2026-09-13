@@ -22,8 +22,10 @@ import com.ruoyi.common.core.text.Convert;
 import com.ruoyi.common.utils.ShiroUtils;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.citms.domain.ConstructionProject;
+import com.ruoyi.citms.domain.InvestProject;
 import com.ruoyi.citms.mapper.ConstructionProjectMapper;
 import com.ruoyi.citms.service.IConstructionProjectService;
+import com.ruoyi.citms.service.IInvestProjectService;
 
 /**
  * 建设项目 业务实现
@@ -35,6 +37,10 @@ public class ConstructionProjectServiceImpl implements IConstructionProjectServi
 {
     @Autowired
     private ConstructionProjectMapper constructionProjectMapper;
+
+    /** P6-2 从招商带入：注入招商 Service 读取父项（只读，不做数据权限守卫——带入仅预填，提交时走 add/edit 守卫） */
+    @Autowired
+    private IInvestProjectService investProjectService;
 
     @Override
     @DataScope(deptAlias = "i", userAlias = "i")
@@ -260,5 +266,61 @@ public class ConstructionProjectServiceImpl implements IConstructionProjectServi
             }
         }
         return prefix + String.format("%04d", seq);
+    }
+
+    /**
+     * P6-2 从招商项目带入（§四.3 显式字段映射，禁反射）。
+     * <p>返回预填 ConstructionProject 供前端填充表单（不落库草稿）。
+     * 父项不存在或已逻辑删除时返回 null。</p>
+     *
+     * <p>映射表（建设目标 ← 招商源）：</p>
+     * <ul>
+     *   <li>projectName ← projectName（同名）</li>
+     *   <li>constructionUnit ← constructionUnitName（⚠️改名）</li>
+     *   <li>projectAddress ← projectAddress（同名）</li>
+     *   <li>totalInvestment ← investmentAmount（⚠️改名）</li>
+     *   <li>receivedAmount ← receivedAmount（同名）</li>
+     *   <li>paidAmount ← paidAmount（同名）</li>
+     *   <li>inputUnit ← inputUnit（同名）</li>
+     *   <li>industryType ← industryType（同名，D-19）</li>
+     *   <li>generalContractor ← generalContractorPerson（⚠️改名）</li>
+     *   <li>generalContractorContract ← generalContractorContract（同名）</li>
+     *   <li>generalContractorReceived ← generalContractorReceived（同名）</li>
+     *   <li>generalContractorPaid ← generalContractorPaid（同名）</li>
+     * </ul>
+     * <p>不复制：招商 generalContractorProgress / generalContractorInputUnit（建设无对应）；
+     * 建设 progressPercent(D-19) 招商无，留手工填。</p>
+     */
+    @Override
+    public ConstructionProject bringFromInvest(Long investmentProjectId)
+    {
+        if (investmentProjectId == null)
+        {
+            return null;
+        }
+        InvestProject query = new InvestProject();
+        query.setId(investmentProjectId);
+        InvestProject invest = investProjectService.selectInvestmentProjectById(query);
+        if (invest == null)
+        {
+            return null;
+        }
+        ConstructionProject prefilled = new ConstructionProject();
+        prefilled.setInvestmentProjectId(investmentProjectId);
+        // —— §四.3 显式字段映射（禁反射、禁凭记忆）——
+        prefilled.setProjectName(invest.getProjectName());
+        prefilled.setConstructionUnit(invest.getConstructionUnitName());          // ⚠️改名
+        prefilled.setProjectAddress(invest.getProjectAddress());
+        prefilled.setTotalInvestment(invest.getInvestmentAmount());                // ⚠️改名
+        prefilled.setReceivedAmount(invest.getReceivedAmount());
+        prefilled.setPaidAmount(invest.getPaidAmount());
+        prefilled.setInputUnit(invest.getInputUnit());
+        prefilled.setIndustryType(invest.getIndustryType());                       // D-19 同名
+        prefilled.setGeneralContractor(invest.getGeneralContractorPerson());       // ⚠️改名
+        prefilled.setGeneralContractorContract(invest.getGeneralContractorContract());
+        prefilled.setGeneralContractorReceived(invest.getGeneralContractorReceived());
+        prefilled.setGeneralContractorPaid(invest.getGeneralContractorPaid());
+        // progressPercent 不复制（招商无对应字段，D-19 手工填）
+        return prefilled;
     }
 }

@@ -20,6 +20,8 @@
         <result column="general_contractor_received" property="generalContractorReceived"/>
         <result column="general_contractor_paid"     property="generalContractorPaid"/>
         <result column="input_unit"           property="inputUnit"/>
+        <result column="industry_type"        property="industryType"/>
+        <result column="progress_percent"     property="progressPercent"/>
         <result column="is_completed"         property="isCompleted"/>
         <result column="project_status"       property="projectStatus"/>
         <result column="prev_status"          property="prevStatus"/>
@@ -41,7 +43,7 @@
         select id, project_id, project_name, project_code, investment_project_id,
                received_amount, construction_unit, project_address, total_investment, paid_amount,
                general_contractor, general_contractor_contract, general_contractor_received, general_contractor_paid,
-               input_unit, is_completed, project_status, prev_status, reporter_id,
+               input_unit, industry_type, progress_percent, is_completed, project_status, prev_status, reporter_id,
                dept_id, user_id, report_time, audit_status, is_archived, is_deleted, version,
                create_by, create_time, update_by, update_time
         from citms_construction_project i
@@ -108,6 +110,8 @@
             <if test="generalContractorReceived != null">general_contractor_received,</if>
             <if test="generalContractorPaid != null">general_contractor_paid,</if>
             <if test="inputUnit != null and inputUnit != ''">input_unit,</if>
+            <if test="industryType != null and industryType != ''">industry_type,</if>
+            <if test="progressPercent != null">progress_percent,</if>
             <if test="isCompleted != null">is_completed,</if>
             <if test="projectStatus != null and projectStatus != ''">project_status,</if>
             <if test="prevStatus != null">prev_status,</if>
@@ -138,6 +142,8 @@
             <if test="generalContractorReceived != null">#{generalContractorReceived},</if>
             <if test="generalContractorPaid != null">#{generalContractorPaid},</if>
             <if test="inputUnit != null and inputUnit != ''">#{inputUnit},</if>
+            <if test="industryType != null and industryType != ''">#{industryType},</if>
+            <if test="progressPercent != null">#{progressPercent},</if>
             <if test="isCompleted != null">#{isCompleted},</if>
             <if test="projectStatus != null and projectStatus != ''">#{projectStatus},</if>
             <if test="prevStatus != null">#{prevStatus},</if>
@@ -172,6 +178,8 @@
             <if test="generalContractorReceived != null">general_contractor_received = #{generalContractorReceived},</if>
             <if test="generalContractorPaid != null">general_contractor_paid = #{generalContractorPaid},</if>
             <if test="inputUnit != null and inputUnit != ''">input_unit = #{inputUnit},</if>
+            <if test="industryType != null and industryType != ''">industry_type = #{industryType},</if>
+            <if test="progressPercent != null">progress_percent = #{progressPercent},</if>
             <if test="isCompleted != null">is_completed = #{isCompleted},</if>
             <if test="projectStatus != null and projectStatus != ''">project_status = #{projectStatus},</if>
             <if test="prevStatus != null">prev_status = #{prevStatus},</if>

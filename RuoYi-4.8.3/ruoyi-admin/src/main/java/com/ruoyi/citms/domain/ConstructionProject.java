@@ -79,6 +79,14 @@ public class ConstructionProject extends BaseEntity
     @Excel(name = "录入单位")
     private String inputUnit;
 
+    /** 行业类型(D-19;有父项可从招商带入,无父手工填) */
+    @Excel(name = "行业类型")
+    private String industryType;
+
+    /** 进度百分比(D-19;招商无对应字段,手工填) */
+    @Excel(name = "进度百分比(%)")
+    private BigDecimal progressPercent;
+
     /** 项目完工情况 0否1是 */
     @Excel(name = "是否完工", readConverterExp = "0=否,1=是")
     private Integer isCompleted;
@@ -149,6 +157,10 @@ public class ConstructionProject extends BaseEntity
     public void setGeneralContractorPaid(BigDecimal generalContractorPaid) { this.generalContractorPaid = generalContractorPaid; }
     public String getInputUnit() { return inputUnit; }
     public void setInputUnit(String inputUnit) { this.inputUnit = inputUnit; }
+    public String getIndustryType() { return industryType; }
+    public void setIndustryType(String industryType) { this.industryType = industryType; }
+    public BigDecimal getProgressPercent() { return progressPercent; }
+    public void setProgressPercent(BigDecimal progressPercent) { this.progressPercent = progressPercent; }
     public Integer getIsCompleted() { return isCompleted; }
     public void setIsCompleted(Integer isCompleted) { this.isCompleted = isCompleted; }
     public String getProjectStatus() { return projectStatus; }
@@ -183,6 +195,8 @@ public class ConstructionProject extends BaseEntity
             .append("constructionUnit", getConstructionUnit())
             .append("projectAddress", getProjectAddress())
             .append("totalInvestment", getTotalInvestment())
+            .append("industryType", getIndustryType())
+            .append("progressPercent", getProgressPercent())
             .append("isCompleted", getIsCompleted())
             .append("projectStatus", getProjectStatus())
             .append("reporterId", getReporterId())

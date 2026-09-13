@@ -53,9 +53,14 @@
         <el-table-column type="index" label="#" width="50" align="center" />
         <el-table-column prop="projectCode" label="项目编号" width="150" />
         <el-table-column prop="projectName" label="项目名称" min-width="160" show-overflow-tooltip />
+        <el-table-column label="所属招商项目" width="160" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.investProjectName || '—' }}</template>
+        </el-table-column>
         <el-table-column prop="constructionUnit" label="建设单位" width="140" show-overflow-tooltip />
         <el-table-column prop="projectAddress" label="所属街道" width="120" show-overflow-tooltip />
         <el-table-column prop="totalInvestment" label="总投资(万元)" width="120" align="right" />
+        <el-table-column prop="industryType" label="行业类型" width="110" show-overflow-tooltip />
+        <el-table-column prop="progressPercent" label="进度(%)" width="80" align="right" />
         <el-table-column label="是否完工" width="90" align="center">
           <template #default="{ row }"><dict-tag :value="row.isCompleted" :options="yesNoOptions" /></template>
         </el-table-column>
@@ -66,9 +71,11 @@
           <template #default="{ row }"><dict-tag type="citms_audit_status" :value="row.auditStatus" /></template>
         </el-table-column>
         <el-table-column prop="createTime" label="创建时间" width="160" />
-        <el-table-column label="操作" width="150" fixed="right" align="center">
+        <el-table-column label="操作" width="240" fixed="right" align="center">
           <template #default="{ row }">
             <el-button link type="primary" @click="handleEdit(row)">编辑</el-button>
+            <el-button v-if="row.auditStatus === 'DRAFT' || row.auditStatus === 'REJECTED'" link type="warning" @click="handleSubmitToAudit(row)">提交审核</el-button>
+            <el-button v-if="row.auditStatus === 'APPROVED' || row.auditStatus === 'PENDING'" link type="info" @click="handleViewChanges(row)">变更明细</el-button>
             <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
@@ -106,6 +113,13 @@
             </el-form-item>
           </el-col>
           <el-col :span="12">
+            <el-form-item label="所属招商项目">
+              <el-select v-model="form.investmentProjectId" placeholder="选择父项（可选）" clearable filterable style="width:100%">
+                <el-option v-for="p in investOptions" :key="p.id" :label="p.projectName" :value="p.id" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
             <el-form-item label="所属街道" prop="projectAddress">
               <el-input v-model="form.projectAddress" placeholder="请输入所属街道" />
             </el-form-item>
@@ -123,6 +137,16 @@
           <el-col :span="12">
             <el-form-item label="已付项目款(万元)" prop="paidAmount">
               <el-input-number v-model="form.paidAmount" :min="0" :precision="2" :step="1" controls-position="right" style="width:100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="行业类型">
+              <el-input v-model="form.industryType" placeholder="有父项可带入，无父手工填" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="进度(%)">
+              <el-input-number v-model="form.progressPercent" :min="0" :max="100" :precision="2" :step="1" controls-position="right" style="width:100%" />
             </el-form-item>
           </el-col>
           <el-col :span="12">
@@ -153,10 +177,14 @@
             </el-form-item>
           </el-col>
           <el-col :span="12">
-            <el-form-item label="项目状态" prop="projectStatus">
-              <el-select v-model="form.projectStatus" placeholder="请选择" style="width:100%">
-                <el-option v-for="d in citms_con_status" :key="d.value" :label="d.label" :value="d.value" />
-              </el-select>
+            <el-form-item label="项目状态">
+              <div class="status-flow">
+                <el-tag :type="statusTagType(form.projectStatus)" size="small">{{ statusLabel(form.projectStatus) }}</el-tag>
+                <el-button v-if="form.projectStatus === 'IN_PROGRESS'" size="small" @click="handleStatusFlow('COMPLETED')">完工</el-button>
+                <el-button v-if="form.projectStatus === 'IN_PROGRESS'" size="small" @click="handleStatusFlow('PAUSED')">暂停</el-button>
+                <el-button v-if="form.projectStatus === 'IN_PROGRESS'" size="small" @click="handleStatusFlow('SHELVED')">搁置</el-button>
+                <el-button v-if="form.projectStatus === 'PAUSED' || form.projectStatus === 'SHELVED'" size="small" @click="handleStatusFlow('IN_PROGRESS')">恢复</el-button>
+              </div>
             </el-form-item>
           </el-col>
           <el-col :span="12">
@@ -174,8 +202,32 @@
         </el-row>
       </el-form>
       <template #footer>
+        <el-button v-if="!isEdit" @click="handleBringFromInvest">从招商带入</el-button>
         <el-button @click="dialogVisible = false">取消</el-button>
         <el-button type="primary" :loading="submitting" @click="submitForm">确定</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- P6-2 从招商带入：父项选择弹窗 -->
+    <el-dialog title="选择招商项目" v-model="investDialogVisible" width="680px" append-to-body>
+      <el-table :data="investOptions" v-loading="investLoading" border stripe style="width:100%" @row-click="handleSelectInvest">
+        <el-table-column prop="projectCode" label="项目编号" width="150" />
+        <el-table-column prop="projectName" label="项目名称" min-width="180" show-overflow-tooltip />
+        <el-table-column prop="constructionUnitName" label="建设单位" width="140" show-overflow-tooltip />
+        <el-table-column prop="investmentAmount" label="投资额(万元)" width="110" align="right" />
+      </el-table>
+      <template #footer>
+        <el-button @click="investDialogVisible = false">取消</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- P6-4 变更明细查看弹窗 -->
+    <el-dialog title="审核变更明细" v-model="changeDialogVisible" width="720px" append-to-body>
+      <div v-loading="changeLoading">
+        <ChangeCompare :changes="changeDetails" :fieldMeta="changeFieldMeta" />
+      </div>
+      <template #footer>
+        <el-button @click="changeDialogVisible = false">关闭</el-button>
       </template>
     </el-dialog>
   </div>
@@ -185,7 +237,10 @@
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useDict } from '@/composables/useDict'
-import { listConstruct, getConstruct, addConstruct, editConstruct, removeConstruct, exportConstruct, importTemplate, importConstruct } from '@/api/construct'
+import { listConstruct, getConstruct, addConstruct, editConstruct, removeConstruct, exportConstruct, importTemplate, importConstruct, bringFromInvest } from '@/api/construct'
+import { listInvest } from '@/api/invest'
+import { addAndSubmitAudit, getChangeDetails, getAuditFields, listAudit } from '@/api/audit'
+import ChangeCompare from '@/components/ChangeCompare.vue'
 
 const { citms_input_unit, citms_con_status, citms_audit_status } = useDict(
   'citms_input_unit', 'citms_con_status', 'citms_audit_status'
@@ -211,6 +266,8 @@ const defaultForm = () => ({
   id: undefined, projectName: '', projectCode: '', constructionUnit: '', projectAddress: '',
   totalInvestment: 0, receivedAmount: 0, paidAmount: 0, inputUnit: '', generalContractor: '',
   generalContractorContract: 0, generalContractorReceived: 0, generalContractorPaid: 0,
+  industryType: '', progressPercent: undefined,
+  investmentProjectId: undefined,
   projectStatus: 'IN_PROGRESS', auditStatus: 'DRAFT', isCompleted: 0
 })
 const form = reactive(defaultForm())
@@ -220,8 +277,132 @@ const rules = {
   constructionUnit: [{ required: true, message: '建设单位不能为空', trigger: 'blur' }],
   projectAddress: [{ required: true, message: '所属街道不能为空', trigger: 'blur' }],
   inputUnit: [{ required: true, message: '请选择录入单位', trigger: 'change' }],
-  projectStatus: [{ required: true, message: '请选择项目状态', trigger: 'change' }],
   auditStatus: [{ required: true, message: '请选择审核状态', trigger: 'change' }]
+}
+
+// P6-2 父项选择
+const investOptions = ref([])
+const investLoading = ref(false)
+const investDialogVisible = ref(false)
+function loadInvestOptions() {
+  investLoading.value = true
+  listInvest({ pageNum: 1, pageSize: 200 }).then((res) => {
+    investOptions.value = res.rows || []
+  }).finally(() => { investLoading.value = false })
+}
+function handleBringFromInvest() {
+  loadInvestOptions()
+  investDialogVisible.value = true
+}
+function handleSelectInvest(row) {
+  investDialogVisible.value = false
+  bringFromInvest(row.id).then((res) => {
+    const d = res.data || {}
+    // §四.3 显式映射：后端已 set 好，前端直接覆盖表单
+    form.projectName = d.projectName || form.projectName
+    form.constructionUnit = d.constructionUnit || form.constructionUnit
+    form.projectAddress = d.projectAddress || form.projectAddress
+    form.totalInvestment = d.totalInvestment != null ? d.totalInvestment : form.totalInvestment
+    form.receivedAmount = d.receivedAmount != null ? d.receivedAmount : form.receivedAmount
+    form.paidAmount = d.paidAmount != null ? d.paidAmount : form.paidAmount
+    form.inputUnit = d.inputUnit || form.inputUnit
+    form.industryType = d.industryType || form.industryType
+    form.generalContractor = d.generalContractor || form.generalContractor
+    form.generalContractorContract = d.generalContractorContract != null ? d.generalContractorContract : form.generalContractorContract
+    form.generalContractorReceived = d.generalContractorReceived != null ? d.generalContractorReceived : form.generalContractorReceived
+    form.generalContractorPaid = d.generalContractorPaid != null ? d.generalContractorPaid : form.generalContractorPaid
+    form.investmentProjectId = row.id
+    ElMessage.success('已从招商项目带入字段，请确认后提交')
+  }).catch(() => { ElMessage.error('带入失败') })
+}
+
+// P6-4 状态机（D-04 独立状态流转按钮）
+const statusMap = { IN_PROGRESS: '建设中', COMPLETED: '已完工', PAUSED: '已暂停', SHELVED: '已搁置' }
+function statusLabel(code) { return statusMap[code] || code || '—' }
+function statusTagType(code) {
+  return { IN_PROGRESS: 'primary', COMPLETED: 'success', PAUSED: 'warning', SHELVED: 'info' }[code] || 'info'
+}
+function handleStatusFlow(target) {
+  const prev = form.projectStatus
+  // D-02: 进入暂停/搁置前记录 prevStatus（恢复用）
+  if ((target === 'PAUSED' || target === 'SHELVED') && prev !== 'PAUSED' && prev !== 'SHELVED') {
+    form.prevStatus = prev
+  }
+  form.projectStatus = target
+  if (form.id) {
+    // 编辑态：直接落库
+    editConstruct({ id: form.id, projectStatus: target, prevStatus: form.prevStatus, version: form.version }).then(() => {
+      ElMessage.success('状态已更新为「' + statusLabel(target) + '」')
+      getList()
+    }).catch(() => { ElMessage.error('状态更新失败') })
+  } else {
+    ElMessage.info('保存后状态流转方可生效')
+  }
+}
+
+// P6-4 提交审核（仿 P5 INVESTMENT 模式，businessType=CONSTRUCTION）
+const originalValues = ref({})
+function handleSubmitToAudit(row) {
+  const orig = originalValues.value && Object.keys(originalValues.value).length > 0 ? originalValues.value : row
+  // AuditFieldRegistry TYPE_CONSTRUCTION 7 字段
+  const proposedData = JSON.stringify({
+    projectName: row.projectName || '',
+    constructionUnit: row.constructionUnit || '',
+    totalInvestment: row.totalInvestment != null ? String(row.totalInvestment) : '',
+    paidAmount: row.paidAmount != null ? String(row.paidAmount) : '',
+    generalContractor: row.generalContractor || '',
+    isCompleted: row.isCompleted != null ? String(row.isCompleted) : '',
+    projectStatus: row.projectStatus || ''
+  })
+  const originalData = JSON.stringify({
+    projectName: orig.projectName || '',
+    constructionUnit: orig.constructionUnit || '',
+    totalInvestment: orig.totalInvestment != null ? String(orig.totalInvestment) : '',
+    paidAmount: orig.paidAmount != null ? String(orig.paidAmount) : '',
+    generalContractor: orig.generalContractor || '',
+    isCompleted: orig.isCompleted != null ? String(orig.isCompleted) : '',
+    projectStatus: orig.projectStatus || ''
+  })
+  const auditPayload = {
+    businessType: 'CONSTRUCTION',
+    businessId: row.id,
+    applyType: 'UPDATE',
+    applyReason: `建设项目「${row.projectName}」数据更新申请`,
+    changeDetail: '业务页提交审核',
+    proposedData,
+    originalData
+  }
+  addAndSubmitAudit(auditPayload).then(() => {
+    ElMessage.success('已提交审核')
+    originalValues.value = {}
+    getList()
+  }).catch((err) => { ElMessage.error((err && err.message) || '提交审核失败') })
+}
+
+// P6-4 变更明细（仿 P5 R-10）
+const changeDialogVisible = ref(false)
+const changeLoading = ref(false)
+const changeDetails = ref([])
+const changeFieldMeta = ref({})
+function handleViewChanges(row) {
+  changeDialogVisible.value = true
+  changeLoading.value = true
+  changeDetails.value = []
+  changeFieldMeta.value = {}
+  getAuditFields('CONSTRUCTION').then((res) => {
+    const fields = res.data || res.rows || []
+    const meta = {}
+    fields.forEach((f) => { meta[f.name] = f })
+    changeFieldMeta.value = meta
+  }).catch(() => {})
+  listAudit({ businessType: 'CONSTRUCTION', businessId: row.id, pageNum: 1, pageSize: 1 }).then((res) => {
+    const rows = res.rows || []
+    if (rows.length && rows[0].auditId) {
+      getChangeDetails(rows[0].auditId).then((r) => {
+        changeDetails.value = r.data || r.rows || []
+      }).catch(() => {})
+    }
+  }).catch(() => {}).finally(() => { changeLoading.value = false })
 }
 
 function getList() {
@@ -344,4 +525,5 @@ onMounted(() => getList())
 .table-card__title { font-weight: 600; font-size: 15px; }
 .table-card__tools { display: flex; gap: 8px; }
 .pager { margin-top: 14px; justify-content: flex-end; }
+.status-flow { display: flex; align-items: center; gap: 6px; }
 </style>

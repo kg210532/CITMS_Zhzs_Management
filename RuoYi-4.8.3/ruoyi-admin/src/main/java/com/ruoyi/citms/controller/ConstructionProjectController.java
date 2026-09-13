@@ -124,4 +124,20 @@ public class ConstructionProjectController extends BaseController
         ExcelUtil<ConstructionProject> util = new ExcelUtil<ConstructionProject>(ConstructionProject.class);
         util.importTemplateExcel(response, "建设项目");
     }
+
+    /**
+     * P6-2 从招商项目带入：按 §四.3 显式字段映射返回预填 DTO（不落库）。
+     * 前端选父项后调用，填充表单，用户确认后再走 /add 或 /edit 提交。
+     */
+    @RequiresPermissions("citms:construct:report")
+    @GetMapping("/bringFromInvest/{investId}")
+    public AjaxResult bringFromInvest(@PathVariable("investId") Long investId)
+    {
+        ConstructionProject prefilled = constructionProjectService.bringFromInvest(investId);
+        if (prefilled == null)
+        {
+            return AjaxResult.error("招商项目不存在或已删除，无法带入");
+        }
+        return AjaxResult.success(prefilled);
+    }
 }
