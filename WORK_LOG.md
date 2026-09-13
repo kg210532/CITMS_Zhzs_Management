@@ -17,13 +17,18 @@
 | P3-建设 | 2026-09-01 | 建设模块端到端切片（CRUD+数据权限+导入导出） | ✅ 已完成 |
 | P3-土地 | 2026-09-01 | 土地出让模块端到端切片（CRUD+数据权限+导入导出） | ✅ 已完成 |
 | P3-税务 | 2026-09-01 | 税务数据模块端到端切片（CRUD+数据权限+三元组去重导入） | ✅ 已完成 |
-| P4 | 2026-09-03 | 审核工作流 + 公告富文本 + IDOR 越权修复 | ✅ 已完成 |
+| P3-公告 | 2026-09-01 | 通知公告模块端到端切片（富文本 XSS 清洗 + 发布/撤回状态机） | ✅ 已完成 |
+| P3-审核 | 2026-09-01 | 审核模块端到端切片（工作流状态机 + 职责分离 + 驳回意见校验） | ✅ 已完成 |
+| IDOR 修复 | 2026-09-03 | 六模块跨部门越权守卫补齐（IDOR）+ Audit edit 缺口补漏 | ✅ 已完成 |
+| P4 | 2026-09-04 | 审核引擎最小闭环（diff 前后对比 + 通过后才写回 + 超时提醒） | ✅ 已完成 |
 | P5 | 2026-09-10 | 招商完整闭环（T1字段/T2附件/T3提交审核/T4状态回流） | ✅ 已完成 |
 | P5-修复 | 2026-09-13 | 招商闭环对齐 P3/P4 基线（R-00~R-16 第 0~3 批修复 + 全量回归） | ✅ 已完成 |
 | P5-修复·收尾 | 2026-09-13 | 关闭遗留项（R-11 鉴权下载 / R-12 权限泛化 / 乐观锁铺齐 4 业务表） | ✅ 已完成 |
 | P5-修复·推送 | 2026-09-13 | 分支推送远端（SSH 凭据重建 + `feature/p5-invest-loop` 上线） | ✅ 已完成 |
 | 工具链 | 2026-09-13 | 启停脚本适配迁移后环境（依赖路径 / 端口 / 幂等 / 中文编码） | ✅ 已完成 |
 | P5-修复·收尾2 | 2026-09-13 | 清理旧启动脚本 + 创建 PR 合入 master（feature/p5-invest-loop → master） | ✅ 已完成 |
+| P5-收尾三 | 2026-09-13 | P4 工作日志补录 + 章节层级修正 + p5_02 弃用 + 部署文档补 SQL 迁移清单 | ✅ 已完成 |
+| P5-合并 | 2026-09-13 | PR #1 合并入 master（merge commit）+ 打 tag `v0.6-P5-invest-closure` | ✅ 已完成 |
 
 ---
 
@@ -321,7 +326,9 @@
 - **约束守住**：仅新增 `com.ruoyi.citms` 包与 `citms_` 表列；未改若依原生表/框架。
 - **下一步**：复制实现 **审核（Audit）模块**——按用户选定做「完整工作流切片」：提交申请→PENDING、审核员通过(→APPROVED)/驳回(→REJECTED，需填写≥10字意见)、变更明细查看；数据权限按申请人部门过滤，审核员(role scope=1)看全部。
 
-### P3 审核模块（Audit）端到端切片（已完成 ✅）
+---
+
+## P3-审核阶段 · 审核模块端到端切片（已完成 ✅）— 2026-09-01
 
 - **差异点（工作流，非纯 CRUD）**：状态机 `DRAFT→提交→PENDING→审核员通过(APPROVED/PASS) / 驳回(REJECTED/REJECT)`；驳回意见须≥10字；职责分离（不能审核本人提交）；已审批通过(APPROVED)记录不可删除（留痕）；`change_detail` 记录 ADD/UPDATE 类申请的变更说明。
 - **后端 6 件套**（com.ruoyi.citms）：`AuditRecord` 实体 / `AuditMapper`+XML（含**显式 resultMap**，复用 P3-公告 教训）/ `IAuditService`+`AuditServiceImpl` / `AuditController`；Shiro `@RequiresPermissions`：list/getInfo=`citms:audit:list`，其余=`citms:audit:report`。
@@ -333,7 +340,9 @@
 - **提交**：本地 + 标签 `v0.3-P3-audit`（未 push，按约定验收后 push）。
 - **下一步**：P3 全部 6 模块（招商/建设/土地/税务/公告/审核）已完成；转入「数据统计」图表 + 全局数据权限联调，或按你节奏安排细节回归测试。
 
-### IDOR 跨部门越权漏洞修复（已完成 ✅）— 2026-09-03
+---
+
+## IDOR 修复阶段 · 跨部门越权漏洞修复（已完成 ✅）— 2026-09-03
 
 - **根因**：P3 六模块按 ID 的 getInfo/edit/remove（及 Audit submit/pass/reject 内部）原只过 `@RequiresPermissions` 功能权限，无部门校验 → 改 URL 的 ID 即可跨部门读写删（IDOR）。
 - **修复方案**（仅改 com.ruoyi.citms，不动框架）：对外接口方法加 `@DataScope(deptAlias="i",userAlias="i")` + 注入实体 + 调 `selectXxxByIdAuth(实体)` 判 null 抛 `ServiceException("您没有该数据的权限，请联系管理员添加权限")` 兜底守卫。Spring AOP 自调用失效规避：实体入参公开方法 + 授权查询方法（Controller 经接口调用走代理）。
@@ -343,7 +352,9 @@
 - **交付**：本地 commit `e146b5e`（31 files, +489/-74）+ 标签 `v0.4-idor-fix`（已推 GitHub 私有库 master 与 tag）。8080 后端现以默认配置（验证码开启）运行修复版 jar。
 - **账号权限速查**：reporter1(dept 2031, scope=5 仅本人) 持 `:list`/`:report`；admin_citms/auditor1/analyst1(dept 200, scope=1) 全可见；leader1(dept 203, scope=4 本部门及子)；viewer1(dept 201, scope=3 仅本部门)。密码均 admin123（哈希 `MD5(loginName+password+salt)`）。
 
-### IDOR 修复收尾 · Audit edit 跨部门编辑缺口补齐（已完成 ✅）— 2026-09-03
+---
+
+## IDOR 修复·收尾阶段 · Audit edit 跨部门编辑缺口补齐（已完成 ✅）— 2026-09-03
 
 - **复核发现的唯一实质缺口**：上轮 IDOR 修复对 Land/Tax/Notice/Invest/Construction 五模块的 `updateXxx` 均加了 `@DataScope` + `selectXxxByIdAuth` 守卫，但 **Audit 的 `updateAudit` 漏加**——其内部用非授权版 `selectAuditById(id)` 按裸 id 取数、不校验部门归属。而 `AuditController.edit` 的 `@RequiresPermissions("citms:audit:report")` 对所有持有 `:report` 的角色（含 reporter1 scope=5 仅本人）均可达 → 形成「跨部门编辑 IDOR」。静态复核确认：6 个 impl 共 25 处 `@DataScope`、19 处守卫异常文案，唯独 Audit 的 `updateAudit` 缺守卫。
 - **修复**：`AuditServiceImpl.updateAudit` 加 `@DataScope(deptAlias="i",userAlias="i")`，并改用已存在的 `selectAuditByIdAuth(auditRecord)` 做守卫（判 null 抛 `您没有该数据的权限`）；复用既有 Mapper 方法，**无新增 SQL/XML**。与五模块 `updateXxx` 守卫完全对齐。
@@ -352,6 +363,68 @@
 - **验证链**：`/tmp` 副本 `mvn -o clean package -DskipTests` 全量重建（避开沙箱对仓库 `.git` 写限制）→ 抽取 class 确认 `@DataScope` 常量与 `selectAuditByIdAuth` 引用入字节码 → 以关闭验证码的测试 jar 跑 E2E（纯 JVM 参数/yml 临时改，交付 jar 保持 `captchaEnabled: true`）→ 全绿后把修复版 jar 同步回仓库 `target/` 并以默认配置（验证码开）在 8080 重启，自检空验证码登录返回 `验证码错误` 即默认态正确。
 - **交付**：本地新增 commit `adaf96e`（fix: 补齐 Audit edit 数据权限守卫）+ 标签 `v0.4-idor-fix` 前移指向新 HEAD（已推 GitHub 私有库 master `1483c3c..adaf96e` 与 tag）。8080 现以默认配置（验证码开启）运行修复版 jar。
 - **遗留环境事项**：`git` 操作在沙箱中写 `.git` 受 `Operation not permitted`，每次 git 命令后须 `find .git -name '*.lock' -delete` 清理 `index.lock` 残留（外部 `rm` 可删、git 内部 unlink 被拒）；后台 java 进程偶被沙箱回收，长驻需用 `run_in_background` 直接托管。
+
+---
+
+## P4 阶段 · 审核引擎最小闭环（已完成 ✅）— 2026-09-04
+
+> **补录说明**：本章原缺失于 `WORK_LOG.md` 正文（环境迁移期间未同步），内容取自 `WORK_LOG_P3P4补充.md`，
+> 于 2026-09-13 补录归位。**该章节的「架构要点（维护必读）」是审核引擎的核心维护知识**，
+> 其缺失被认为是 P5 编码阶段偏离 P4 设计（IP-03「先改主表」vs「提案后写回」）的直接诱因。
+
+> 状态：✅ 已完成。在 P3 审核「工作流切片」基础上，补齐**审核引擎**：提交时冻结前后值、逐字段生成变更明细、审核通过后才写回业务主表、超时提醒。本地 commit `4c366f4`（23 files, +1374）+ 标签 `v0.5-P4-audit`，**已 push** GitHub 私有库 master。
+
+### 完成事项
+
+- **DB 增量**：`sql/p4_01_audit_proposed.sql` 为 `citms_audit_record` 增加 `proposed_data` 列（TEXT，存申请人提交的新值 JSON `{"字段名":"新值"}`）；执行前已备份为 `citms_audit_record_bak_20260904`。
+- **后端（com.ruoyi.citms，纯新增 + 局部增强，零改若依原生表/框架）**：
+  - 新增实体：`AuditChangeDetail`（变更明细）、`AuditFieldMeta`（字段元信息）、`Message`/`MessageReceiver`（超时提醒用，此前无 Java 类）。
+  - 新增 Mapper：`AuditChangeDetailMapper`(+XML，显式 resultMap)、`MessageMapper`(+XML)。
+  - `AuditFieldRegistry`：按 businessType 硬编码 5 张业务表可比对字段，用 `java.beans.PropertyDescriptor` 反射读写实体（P10 改读 `citms_audit_key_field` 配置表，仅需替换 `getFields()`）。
+  - `AuditTimeoutTask` + `CitmsScheduleConfig`（新增 `@EnableScheduling`，框架原无定时调度）：每日 09:00 扫 PENDING 超 3 天 → 写 `citms_message`+`citms_message_receiver`（接收人=申请人，因系统无审核人指派数据）。
+  - 增强：`AuditRecord` 增 `proposedData`；`AuditMapper.xml` 四处加 `proposed_data`；`IAuditService` 增取字段元信息/变更明细方法；`AuditServiceImpl.submit()` 算 diff、`pass()` 写回主表（均 `@Transactional`）；`AuditController` 增两接口 `/fields`、`/changes/{auditId}`。
+- **前端**：`api/dict.js`（新）、`components/ChangeCompare.vue`（前后对比，关键字段高亮）、重写 `views/audit/report.vue`（按业务类型动态出字段填新值 + 接入 ChangeCompare）。
+- **E2E 全绿**（`e2e_p4_audit_test.py`，16/16）：提交→看前后对比→通过前主表不变→通过后才写回→驳回不写回。
+
+### 架构要点（维护必读）
+
+1. **diff 输入源 = `citms_audit_record.proposed_data`**：提交时与业务表当前值比对，逐字段写入 `citms_audit_change_detail`（`is_effective=0`）。`change_detail` 仅为自由文本，无法支撑逐字段对比。
+2. **写回机制 = `AuditFieldRegistry`**：按 businessType 硬编码字段（name/label/dictType/type），反射读写实体，规避 5 套重复写回代码。**字段名必须与实体属性名完全一致**，不一致时静默跳过（readValue 返回空串）。
+3. **写回范围 = 仅 UPDATE**：ADD 类主表行不存在，自动建行需生成业务编号（模块特有逻辑），超出最小闭环→留 P10；ADD 仍记录变更明细（旧值为空）。
+4. **状态机仍硬编码**（DRAFT/PENDING/APPROVED/REJECTED 字面量），P10 才配置化（读 `citms_status_transition`）。
+5. **事务必需**：`submit()`/`pass()` 均 `@Transactional(rollbackFor=Exception.class)`，否则"状态已置 APPROVED 但写回失败"会留脏数据。
+6. **验收口径**：提交→看前后对比→通过/驳回→**主表通过前未变、通过后才变**。
+
+### 遇到的问题与解决方案
+
+| 问题 | 原因 | 解决方案 |
+|------|------|----------|
+| 仅提交 1 字段却生成 8 条变更明细（7 条新值为空，对比页误显"清空"） | `computeAndStoreDiff` 把「proposed_data 里没出现的字段」默认成空串 `""`，`旧值≠空`误判为清空 | 循环开头加 `if (!newValues.containsKey(meta.getName())) continue;`——**未提交=不变更，绝不默认成清空**；E2E 加防回归断言（明细条数必须等于提交字段数） |
+| 后端启动落随机端口 56329（被 WorkBuddy Electron 占用） | 配置写了 8080，但不加参数会落随机端口 | 启动一律显式 `--server.port=8080` |
+| `.git/index.lock` 残留（崩溃遗留）致 commit 失败 | 上次崩溃残留 | `find .git -name '*.lock' -delete` 清除后重提 |
+| 误判"沙箱无 JDK/Maven" | `which java/mvn` 被沙箱 shim 挡 | 查 `/usr/local/opt/` 发现 jdk17 + apache-maven-3.9.16，构建成功（~25s） |
+
+### 已知限制（留 P10）
+
+- ADD 类不自动建主表行；状态机未配置化；无乐观锁（submit 冻结旧值 vs pass 时实际值若被他人改动则不一致）。
+- **`business_id NOT NULL` 导致 ADD 类型暂无法建草稿**（schema 卡死），若以后要支持 ADD 需先把 `business_id` 改可空。
+- `citms_audit_change_detail` 仅在「送审」(列表行内"提交"按钮)后生成；仅"新增申请"只建 DRAFT，不写变更明细（属预期，非缺陷）。
+
+### 结论 / 产出
+
+- **审核引擎跑通**：差异对比 + 主表通过后才写回 + 超时提醒 全链路可用；数据权限/红线守住。
+- **下一步**：P5 招商完整闭环（见下）。
+
+### 本阶段的后续修正（2026-09-13 补记）
+
+> 上述「已知限制」中的两项已在 P5 修复轮次中闭环，详见「P5-修复」章节：
+
+- **无乐观锁** → 已由 `p5_05_version_optimistic_lock.sql` 铺齐 5 张业务表（招商/建设/土地/税务/公告），
+  并在各 ServiceImpl 落 `rows==0` 抛「数据已被其他用户修改，请刷新后重试」。
+- **写回路径直连 Mapper** → 已由 R-02 改走 Service 层（`AuditFieldRegistry.updateEntity` 注入 5 个 Service），
+  从而继承 P4 前 IDOR 修复的 `@DataScope` + `selectXxxByIdAuth` 守卫。
+- **diff 基线缺失** → 已由 R-03 新增 `citms_audit_record.original_data` 字段承载"提交时主表原值"，
+  解决 D-1「保留提案后写回」模式下 diff 为空的问题。
 
 ---
 
@@ -771,3 +844,68 @@
 - PR 描述已含完整修复清单（R-00~R-16 + 收尾项）、关键设计决策、验证结果与**需按序执行的 SQL 变更表**。
 - **遗留提醒**：当前 token scopes 为 `'admin:org', 'repo'`——`admin:org` 属超出所需的组织管理权限，
   建议收窄为仅 `read:org`（编辑 token、取消 `admin:org` 块其余勾选）。
+
+---
+
+## 2026-09-13 · P5 收尾三：文档归位 + 脚本去冲突 + 合并 master
+
+> 本轮起因：复核发现 **P4 工作日志在 `WORK_LOG.md` 正文中整体缺失**，且 `部署环境说明.md` 无 SQL 迁移清单、
+> `sql/p5_02` 与 `sql/p1_01` 定义了同一张表的两套结构。处理完毕后将 PR #1 合并入 master。
+
+### 一、完成事项
+
+**① 补齐 P4 工作日志并修正章节层级**
+
+P4 章节原**整体缺失**于 `WORK_LOG.md` 正文——章节流从「P3-公告」直接跳到「P5 阶段」。
+素材早已写好但未并入，存于 `WORK_LOG_P3P4补充.md`（354-397 行）。本次补录归位：
+
+- 按时间序插入 P4 章节于「IDOR 修复·收尾」之后、「P5 阶段」之前，并加**补录说明**注明来源与日期。
+- 补记一节「本阶段的后续修正」，交叉引用 P5-修复对 P4 三项限制的闭环（乐观锁 / 写回走 Service / diff 基线）。
+- **修正阶段概览表**：原 `| P4 | 2026-09-03 | 审核工作流 + 公告富文本 + IDOR 越权修复 |` 一行的
+  日期与描述**均有误**（那是 P3 的内容）。替换为 4 行：`P3-公告`、`P3-审核`、`IDOR 修复`、`P4`（日期更正为 2026-09-04）。
+- **修正章节层级**：原嵌在「P3-公告」章节下的 `### P3 审核模块`、`### IDOR 跨部门越权漏洞修复`、
+  `### IDOR 修复收尾` 三节提升为 `##` 独立章节（`P3-审核阶段`、`IDOR 修复阶段`、`IDOR 修复·收尾阶段`）。
+
+> **关键认识**：P4 章节中的「架构要点（维护必读）」6 条是审核引擎的核心维护知识，
+> 其缺失极可能就是 P5 编码偏移 P4 设计（IP-03「先改主表」vs「提案后写回」）的直接诱因。
+> R-02 / R-03 本质都是在把这份知识补回代码里。
+
+**② 处理 `sql/p5_02` 脚本冲突**
+
+- **核实**：`p1_01_schema.sql:252-274` 建 `citms_attachment`（含 `attachment_id`/`file_type`/`uploader_id`
+  三个 NOT NULL 列 + `uk_attach_id`）；`p5_03` 补 `upload_by`/`dept_id`/`user_id` + 索引。
+  而 `p5_02_attachment_table.sql` 定义了**另一套结构**（缺上述三列，索引命名 `idx_att_*`）。
+- **实锤未被执行**：线上库中 `p5_02` 声明的 `idx_att_business`、`idx_att_deleted` **并不存在**
+  （`CREATE TABLE IF NOT EXISTS` 被静默跳过），证明该脚本从未生效。
+- **处置**：**保留文件但加显著弃用标注**（优于删除——保留历史可追溯 P5 T2 原始设计意图），
+  标注含：废弃原因、权威定义出处、正确执行顺序、线上库实测核实结果、「新环境部署请忽略本文件」。
+
+**③ `部署环境说明.md` 补 SQL 迁移执行清单 + 环境交接要点**
+
+- 新增 **第八章「数据库迁移（SQL 执行清单）」**：脚本幂等性对照表、全新库部署（迁移包优先 + 脚本序列备选）、
+  存量库升级（P4→P5 仅 4 个脚本）、部署后校验清单。
+- 新增 **第九章「环境交接要点（下次迁移必读）」**：工具链绝对路径、端口口径（8081/5173/3307）、
+  迁移不携带项（`~/.ssh`、`application-druid.yml`、`uploadPath`）、7 条已知坑、演示账号速查。
+- **修正旧脚本引用**：文档第二/三/五/七节原引用已删除的 `start-citms-8081.sh`，全部改为 `start-all.sh`；
+  第五节从「后端启动方法」扩写为「启停方法」，含全部命令行选项与脚本特性说明。
+
+### 二、遇到的问题与解决方案
+
+| 问题 | 原因 | 解决方案 |
+|------|------|----------|
+| 部署文档校验 SQL 报 `ERROR 1046 No database selected` | 查询中 `sys_menu` 未带库名（前面几条用全限定的 `information_schema` 因而未暴露），且原命令用 `2>/dev/null` 把错误吞了 | 补显式库名参数 `mysql ... -N ry -e "..."`；输出不再抑制 stderr；并在文档加注「必须带库名」 |
+| 附件表列数初记 19，实测 18 | 人工数 `information_schema` 输出时数错 | 以脚本化查询为准逐条核实，文档期望值改为 **18** |
+| 部署文档缺 SQL 章节 | 环境重部署时只关注了运行环境，未同步数据库迁移路径 | 补第八章，并以实测结果反填期望值 |
+| `original_data` 列**无迁移脚本** | R-03 新增的列只写在 `p1_01_schema.sql` 建表语句里，而 `p1_01` 是全量重建脚本（含 18 个 `DROP TABLE`），不可在存量库重跑 | 在部署文档 8.3 节以**内联幂等 ALTER**（`information_schema` 先查后加）给出补齐手段，并标注建议后续固化为 `sql/p5_06_audit_original_data.sql` |
+
+### 三、结论与产出
+
+- `WORK_LOG.md` 的 P4 缺口已补，章节层级与阶段概览表修正到位，历史链条 P0→P5 完整可追溯。
+- `sql/p5_02` 已加弃用标注，不会再误导新环境部署；权威定义收敛为 `p1_01` + `p5_03` 两处。
+- `部署环境说明.md` 补齐第八章（SQL 迁移清单）与第九章（环境交接要点），master 具备可部署文档支撑。
+- **部署文档校验清单的期望值全部经实测核实**：`citms_` 表 19 张、5 表 `version` 列 5 个、
+  附件表 18 列、审计表含 `proposed_data/original_data/dept_id/user_id`、附件菜单 2107/2108 各 1 条。
+- **已识别但仍待处理**：`original_data` 的独立迁移脚本未创建（文档已给内联方案，是否固化为脚本待定）。
+- 后续：PR #1 合并入 master（merge commit，保留提交痕迹）+ 打 tag `v0.6-P5-invest-closure`。
+  旧 tag `v0.5-P5-invest-closure` 指向 `f02842d`（P5 初始提交，早于 10 个修复）且未推送远端，作废不再使用。
+  **未启动 P6**（按指示）。
