@@ -60,12 +60,21 @@ public class AuditController extends BaseController
     public AjaxResult add(AuditRecord auditRecord)
     {
         int rows = auditService.insertAudit(auditRecord);
-        // P5 T3: 返回新记录 ID，供业务页「提交审核」两步调用（add → submit）
-        if (rows > 0 && auditRecord.getId() != null)
-        {
-            return AjaxResult.success(auditRecord.getId());
-        }
         return toAjax(rows);
+    }
+
+    /**
+     * R-08/R-09: 原子化 add+submit 端点。
+     * 业务页「提交审核」调用此端点，单事务内完成 insert+submit+diff+callback。
+     * 返回新记录 ID，供前端后续操作（如查看变更明细）。
+     */
+    @RequiresPermissions("citms:audit:report")
+    @Log(title = "审核记录", businessType = BusinessType.INSERT)
+    @PostMapping("/addAndSubmit")
+    public AjaxResult addAndSubmit(AuditRecord auditRecord)
+    {
+        Long newId = auditService.addAndSubmit(auditRecord);
+        return AjaxResult.success(newId);
     }
 
     @RequiresPermissions("citms:audit:report")

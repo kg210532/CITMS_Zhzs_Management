@@ -80,6 +80,7 @@
           <template #default="{ row }">
             <el-button link type="primary" @click="handleEdit(row)">编辑</el-button>
             <el-button v-if="row.auditStatus === 'DRAFT' || row.auditStatus === 'REJECTED'" link type="warning" @click="handleSubmitToAudit(row)">提交审核</el-button>
+            <el-button v-if="row.auditStatus === 'APPROVED' || row.auditStatus === 'PENDING'" link type="info" @click="handleViewChanges(row)">变更明细</el-button>
             <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
@@ -279,6 +280,16 @@
         <el-button type="primary" :loading="submitting" @click="submitForm">确定</el-button>
       </template>
     </el-dialog>
+
+    <!-- R-10: 变更明细查看弹窗 -->
+    <el-dialog title="审核变更明细" v-model="changeDialogVisible" width="720px" append-to-body>
+      <div v-loading="changeLoading">
+        <ChangeCompare :changes="changeDetails" :fieldMeta="changeFieldMeta" />
+      </div>
+      <template #footer>
+        <el-button @click="changeDialogVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -287,7 +298,8 @@ import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useDict } from '@/composables/useDict'
 import { listInvest, getInvest, addInvest, editInvest, removeInvest, exportInvest, importTemplate, importInvest } from '@/api/invest'
-import { addAudit, submitAudit } from '@/api/audit'
+import { addAndSubmitAudit, getChangeDetails, getAuditFields, listAudit } from '@/api/audit'
+import ChangeCompare from '@/components/ChangeCompare.vue'
 import { listAttachment, addAttachment, removeAttachment, uploadFile } from '@/api/attachment'
 import { API_BASE } from '@/config/constants'
 
@@ -311,6 +323,12 @@ const attachments = ref([])
 const uploading = ref(false)
 const uploadUrl = API_BASE + '/common/upload'
 
+// R-10: 变更明细查看
+const changeDialogVisible = ref(false)
+const changeDetails = ref([])
+const changeFieldMeta = ref({})
+const changeLoading = ref(false)
+
 const defaultForm = () => ({
   id: undefined, projectName: '', projectCode: '', industryType: '', investmentAmount: 0, receivedAmount: 0,
   paidAmount: 0, projectAddress: '', area: '', inputUnit: '', financePerson: '', financePhone: '',
@@ -321,6 +339,8 @@ const defaultForm = () => ({
 })
 const form = reactive(defaultForm())
 const formRef = ref(null)
+// R-03: 保存编辑前的原始值，用于提交审核时生成正确的 diff 基线
+const originalValues = ref({})
 const rules = {
   projectName: [{ required: true, message: '项目名称不能为空', trigger: 'blur' }],
   projectAddress: [{ required: true, message: '所在街道不能为空', trigger: 'blur' }],
@@ -361,6 +381,8 @@ function handleEdit(row) {
   dialogTitle.value = '编辑招商引资项目'
   getInvest(row.id).then((res) => {
     Object.assign(form, defaultForm(), res.data || {})
+    // R-03: 捕获编辑前的原始值，作为提交审核时的 diff 基线
+    originalValues.value = { ...(res.data || {}) }
     dialogVisible.value = true
     loadAttachments(row.id) // P5 T2: 加载该项目附件
   })
@@ -368,6 +390,7 @@ function handleEdit(row) {
 
 function resetForm() {
   Object.assign(form, defaultForm())
+  originalValues.value = {} // R-03: 清空原始值快照
   attachments.value = [] // P5 T2: 清空附件列表
   formRef.value && formRef.value.clearValidate()
 }
@@ -392,8 +415,14 @@ function handleDelete(row) {
 }
 
 // P5 T3: 提交审核——组装 AuditRecord 并调 /citms/audit/add + /citms/audit/submit/{id}
+// R-03: 使用编辑前的原始值作为 diff 基线，确保 P4 引擎能正确生成变更明细
 function handleSubmitToAudit(row) {
-  // 组装 proposedData：当前表单值 JSON（仅业务字段）
+  // 获取原始值（编辑前快照），若不存在则用当前行值（兼容从列表直接提交）
+  const orig = originalValues.value && Object.keys(originalValues.value).length > 0
+    ? originalValues.value
+    : row
+
+  // 组装 proposedData：当前主表值（用户已保存的新值）
   const proposedData = JSON.stringify({
     projectName: row.projectName || '',
     projectCode: row.projectCode || '',
@@ -430,31 +459,85 @@ function handleSubmitToAudit(row) {
     signTime: row.signTime || ''
   })
 
+  // 组装 originalData：编辑前的原始值（作为 P4 diff 的旧值基线）
+  const originalData = JSON.stringify({
+    projectName: orig.projectName || '',
+    projectCode: orig.projectCode || '',
+    industryType: orig.industryType || '',
+    investmentAmount: orig.investmentAmount != null ? String(orig.investmentAmount) : '',
+    receivedAmount: orig.receivedAmount != null ? String(orig.receivedAmount) : '',
+    paidAmount: orig.paidAmount != null ? String(orig.paidAmount) : '',
+    projectContent: orig.projectContent || '',
+    projectAddress: orig.projectAddress || '',
+    area: orig.area || '',
+    postalCode: orig.postalCode || '',
+    constructionUnitName: orig.constructionUnitName || '',
+    financePerson: orig.financePerson || '',
+    financePhone: orig.financePhone || '',
+    contactPerson: orig.contactPerson || '',
+    contactPhone: orig.contactPhone || '',
+    bankName: orig.bankName || '',
+    bankAccount: orig.bankAccount || '',
+    invoiceTitle: orig.invoiceTitle || '',
+    agreementContent: orig.agreementContent || '',
+    isIntendedContract: orig.isIntendedContract != null ? String(orig.isIntendedContract) : '',
+    inputUnit: orig.inputUnit || '',
+    generalContractorPerson: orig.generalContractorPerson || '',
+    generalContractorProgress: orig.generalContractorProgress || '',
+    generalContractorContract: orig.generalContractorContract != null ? String(orig.generalContractorContract) : '',
+    generalContractorReceived: orig.generalContractorReceived != null ? String(orig.generalContractorReceived) : '',
+    generalContractorPaid: orig.generalContractorPaid != null ? String(orig.generalContractorPaid) : '',
+    generalContractorInputUnit: orig.generalContractorInputUnit || '',
+    progressInvestment: orig.progressInvestment != null ? String(orig.progressInvestment) : '',
+    isCompleted: orig.isCompleted != null ? String(orig.isCompleted) : '',
+    projectStatus: orig.projectStatus || '',
+    companyName: orig.companyName || '',
+    investorName: orig.investorName || '',
+    signTime: orig.signTime || ''
+  })
+
   const auditPayload = {
     businessType: 'INVESTMENT',
     businessId: row.id,
     applyType: 'UPDATE',
     applyReason: `招商引资项目「${row.projectName}」数据更新申请`,
     changeDetail: '业务页提交审核',
-    proposedData: proposedData
+    proposedData: proposedData,
+    originalData: originalData  // R-03: 传入原始值作为 diff 基线
   }
 
-  // Step 1: 创建审核记录（DRAFT）
-  addAudit(auditPayload).then((res) => {
-    // 后端返回 AjaxResult，data 为新记录 ID
-    const newId = res.data
-    if (!newId) {
-      ElMessage.error('创建审核记录失败')
-      return
-    }
-    // Step 2: 提交（DRAFT → PENDING）
-    return submitAudit(newId)
-  }).then(() => {
+  // R-08/R-09: 原子化 add+submit（单事务，不留 DRAFT 残留）
+  addAndSubmitAudit(auditPayload).then((res) => {
     ElMessage.success('已提交审核')
+    originalValues.value = {} // 清空快照
     getList()
   }).catch((err) => {
     ElMessage.error((err && err.message) || '提交审核失败')
   })
+}
+
+// R-10: 查看变更明细
+function handleViewChanges(row) {
+  changeDialogVisible.value = true
+  changeLoading.value = true
+  changeDetails.value = []
+  changeFieldMeta.value = {}
+  // 先获取字段元信息，再获取变更明细
+  getAuditFields('INVESTMENT').then((res) => {
+    const fields = res.data || res.rows || []
+    const meta = {}
+    fields.forEach((f) => { meta[f.name] = f })
+    changeFieldMeta.value = meta
+  }).catch(() => {})
+  // 查询该业务ID最新的审核记录
+  listAudit({ businessType: 'INVESTMENT', businessId: row.id, pageNum: 1, pageSize: 1 }).then((res) => {
+    const rows = res.rows || []
+    if (rows.length && rows[0].auditId) {
+      getChangeDetails(rows[0].auditId).then((r) => {
+        changeDetails.value = r.data || r.rows || []
+      }).catch(() => {})
+    }
+  }).catch(() => {}).finally(() => { changeLoading.value = false })
 }
 
 // P5 T2: 附件管理
@@ -479,12 +562,16 @@ function formatSize(bytes) {
   return n.toFixed(i === 0 ? 0 : 1) + ' ' + units[i]
 }
 
+// R-11: 保存当前上传文件大小
+let currentUploadSize = 0
+
 function beforeUpload(file) {
   const isLt20M = file.size / 1024 / 1024 < 20
   if (!isLt20M) {
     ElMessage.warning('附件大小不能超过 20MB')
     return false
   }
+  currentUploadSize = file.size
   uploading.value = true
   return true
 }
@@ -493,13 +580,13 @@ function handleUploadSuccess(response) {
   uploading.value = false
   const res = response
   if (res && res.code === 0) {
-    // 登记关联元数据
+    // 登记关联元数据（R-11: 传入真实 fileSize）
     addAttachment({
       businessType: 'INVESTMENT',
       businessId: form.id,
       fileName: res.originalFilename || res.newFileName,
       filePath: res.fileName,
-      fileSize: 0
+      fileSize: currentUploadSize
     }).then(() => {
       ElMessage.success('附件上传成功')
       loadAttachments(form.id)

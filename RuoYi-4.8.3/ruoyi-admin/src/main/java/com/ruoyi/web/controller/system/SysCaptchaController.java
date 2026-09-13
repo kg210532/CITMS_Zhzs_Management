@@ -45,7 +45,7 @@ public class SysCaptchaController extends BaseController
             response.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
             response.addHeader("Cache-Control", "post-check=0, pre-check=0");
             response.setHeader("Pragma", "no-cache");
-            response.setContentType("image/jpeg");
+            response.setContentType("image/png");
 
             String type = request.getParameter("type");
             String capStr = null;
@@ -65,7 +65,7 @@ public class SysCaptchaController extends BaseController
             }
             session.setAttribute(Constants.KAPTCHA_SESSION_KEY, code);
             out = response.getOutputStream();
-            ImageIO.write(bi, "jpg", out);
+            ImageIO.write(bi, "png", out);
             out.flush();
 
         }

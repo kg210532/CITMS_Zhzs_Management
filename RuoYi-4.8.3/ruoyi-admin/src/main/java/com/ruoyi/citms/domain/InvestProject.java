@@ -190,6 +190,9 @@ public class InvestProject extends BaseEntity
     /** 逻辑删除 0否1是 */
     private Integer isDeleted;
 
+    /** R-14: 乐观锁版本号 */
+    private Integer version;
+
     /** 数据权限：上报人部门ID */
     private Long deptId;
 
@@ -318,6 +321,9 @@ public class InvestProject extends BaseEntity
 
     public Integer getIsDeleted() { return isDeleted; }
     public void setIsDeleted(Integer isDeleted) { this.isDeleted = isDeleted; }
+
+    public Integer getVersion() { return version; }
+    public void setVersion(Integer version) { this.version = version; }
 
     public Long getDeptId() { return deptId; }
     public void setDeptId(Long deptId) { this.deptId = deptId; }

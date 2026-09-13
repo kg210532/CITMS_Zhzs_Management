@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""P3 审核模块 端到端验证（无头 API 级，后端临时 -Dshiro.user.captchaEnabled=false 启动，JDBC 指向 3306 实例）
+"""P3 审核模块 端到端验证（无头 API 级，后端临时 -Dshiro.user.captchaEnabled=false 启动，JDBC 指向 3307 实例）
 
 验证重点：
   1. 6 个角色均能登录并访问列表（读权限 citms:audit:list 已开放给全部角色）
@@ -18,7 +18,7 @@
 import urllib.request, urllib.parse, http.cookiejar, json, os, sys, subprocess
 
 os.environ["no_proxy"] = "*"; os.environ["NO_PROXY"] = "*"
-BASE = "http://127.0.0.1:8080"
+BASE = "http://127.0.0.1:8081"
 
 def make_opener():
     cj = http.cookiejar.CookieJar()
@@ -97,7 +97,7 @@ def find_row(rows, reason):
 def sql_cleanup():
     try:
         subprocess.run(
-            ["mysql", "-h127.0.0.1", "-P3306", "-uroot", "-ppassword", "ry",
+            ["docker", "exec", "citms-mysql", "mysql", "-uroot", "-ppassword", "ry",
              "-e", "DELETE FROM citms_audit_record WHERE audit_id LIKE 'AUD_E2E%' OR apply_reason LIKE 'E2E_AUDIT%';"],
             check=True, capture_output=True, text=True, timeout=30)
         return True

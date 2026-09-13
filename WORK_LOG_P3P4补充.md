@@ -1,0 +1,461 @@
+# 项目工作日志 · 综合治税系统（CITMS）
+
+> 本文档为分阶段工作日志，用于**痕迹可追溯、快速定位、进度透明、经验沉淀**。
+> 每完成一个阶段，按"完成事项 / 遇到的问题与解决方案 / 结论与产出"三段式追加对应章节，并更新顶部「阶段概览」表的时间与状态。
+> **更新机制**：新增阶段一律追加在文末（P0 → Pn 顺序累积，不删除历史）；新章节初始状态填 `⏳ 进行中`，阶段验收后改为 `✅ 已完成`。
+
+---
+
+## 阶段概览
+
+| 阶段 | 时间 | 核心任务 | 状态 |
+|------|------|----------|------|
+| P0 | 2026-08-31 | 环境校验与版本管理基线 | ✅ 已完成 |
+| P1 | 2026-09-01 | 数据库设计与建库 | ✅ 已完成 |
+| P2 | 2026-09-01 | 前端脚手架与系统基础 | ✅ 已完成 |
+| P3 | 2026-09-01 | 招商模块端到端切片（CRUD+数据权限+导入导出） | ✅ 已完成 |
+| P3-建设 | 2026-09-01 | 建设模块端到端切片（CRUD+数据权限+导入导出） | ✅ 已完成 |
+| P3-土地 | 2026-09-01 | 土地出让模块端到端切片（CRUD+数据权限+导入导出） | ✅ 已完成 |
+| P3-税务 | 2026-09-01 | 税务数据模块端到端切片（CRUD+数据权限+三元组去重导入） | ✅ 已完成 |
+| P4 | 2026-09-04 | 审核引擎最小闭环（diff 前后对比+主表通过后才写回+超时提醒） | ✅ 已完成 |
+| P5 | 2026-09-09 | 招商完整闭环（选型已定，编码待 review 后开工） | ⏳ 待开工 |
+| 环境交接 | 2026-09-09 | 进度对齐 WORK_LOG + 数据库迁移打包（新设备 3307） | 📦 执行中 |
+
+---
+
+## P0 阶段 · 环境校验与版本管理基线
+
+### 完成事项
+
+- **技术实现方案定稿**：产出 `CITMS_技术实现方案_V1.0.md`（项目根目录 Markdown），含项目概述、技术架构、模块划分、数据库设计、接口设计、实施步骤、风险与第 8 章版本管理规范。
+- **本机环境基线实测**（后续所有工作以此为准）：
+  - 若依为 **RuoYi 4.8.3 非分离版**（Thymeleaf + jQuery + bootstrap-table + ztree + layer），**非 RuoYi-Vue**。
+  - 路径 `/Users/chen_mac/WorkBuddy/2026-08-27-10-52-31/RuoYi-4.8.3`；启停脚本 `start-all.sh` / `stop-all.sh`。
+  - **Spring Boot 4.0.3 + JDK17 + MyBatis（非 Plus）+ Shiro + Druid + PageHelper**；缓存用 **EhCache，本机无 Redis**。
+  - DB：**MySQL 5.7.31 @ 端口 3307**（旧 MySQL 8 占 3306），库 `ry`，应用端口 8080，默认账号 `admin/admin123`。
+  - 端口配置外置到 `ruoyi-admin/.../resources/config/application.properties`（SB4 下 jar 内 `server` 块绑定异常，启动须带 `--server.port=8080`）。
+  - 内置 `DataScopeAspect` 五档数据权限（1 全部 / 2 自定义 / 3 部门 / 4 部门及下级 / 5 仅本人）；含 quartz 与 generator 模块。
+  - Node 22.22.2 + npm 10.9.7 可用；附件目录 `~/ruoyi/uploadPath`。
+- **核心架构决策**：
+  - 后端 100% 复用若依、**零改造认证**；新建独立 Vue3 + Element Plus 前端（Vite 代理 `/dev-api` → 8080，复用 Shiro Session Cookie）。
+  - 业务代码放 `ruoyi-system` 下 `com.ruoyi.citms` 包，**不新建 Maven 模块**（少改构建配置 = 少故障点）。
+  - 选 Vue3 而非沿用 Thymeleaf 主因：AI 在该技术栈产出质量显著更高。
+  - 立 **7 条红线**：不改 `com.ruoyi.system/framework/common/quartz`；只加 EasyExcel + Jsoup 两依赖；不改数据库与端口配置；只增表不改若依原生表；业务接口一律返回 `AjaxResult`/`TableDataInfo`；列表必须 PageHelper。
+  - **MySQL 5.7 硬约束**：禁用 CTE（`WITH`）与窗口函数（`OVER`），统计 SQL 改用派生表 / 条件聚合。
+  - **32 条需求歧义裁决**（附录 A，D-01~D-32），代码以 `// DECISION-D-xx` 标注便于追溯与推翻。
+- **版本管理基线落地**：
+  - 开源协议核对：本机 `RuoYi-4.8.3/LICENSE` 为 **MIT**（非 Apache-2.0），允许商用闭源；**禁用 RuoYi-Vue-Plus 等 GPL-3.0 衍生版**。
+  - 工具链确认：**已有 Qoder IDE.app**（VS Code 内核），无需另装 IDE；已有 Navicat Premium。
+  - 结论**不换 RuoYi-Vue**（无 Redis / Vue2 冲突 / 数据库 schema 不同）；仅按需 clone 参考实现，不并入构建。
+  - GitHub **私有仓库** + SSH 推送；本地仓库初始化，基线提交 `bdf14d6` + 标签 `v0.0-baseline`；分支对齐为 `master`。
+  - 创建仓库根 `.gitignore`（排除 `application-druid.yml` / `.env*` / `target/` / `node_modules/` / `uploadPath/` / `.workbuddy/`）与脱敏模板 `application-druid.yml.example`。
+- **PRD 与需求把关**：完成 PRD V1.2 修订（31 条业务澄清回填，约 1896→1987 行）、需求把关结论 `综合治税系统_需求把关结论_V1.2.md`（结论：有条件进入开发 / Conditional Go）。
+
+### 遇到的问题与解决方案
+
+| 问题 | 原因 | 解决方案 |
+|------|------|----------|
+| `git` 命令报错 "invalid active developer path" | macOS 自带 git 是 xcrun shim，CommandLineTools（CLT）目录存在但为空（缺 xcrun），CLT 损坏 | 用户安装 **Xcode Command Line Tools**（`xcode-select --install`）后恢复；Apple Git 2.37.1 可用。**教训：macOS 上 git/clang 报此错，正确解法就是重装 CLT，不要先去 brew 编译。** |
+| GitHub 设备授权（OAuth）在本机始终超时 | 本机走 Clash 代理，对 `github.com/login/device/code` 的 POST 一律超时（GET/HEAD 与 api.github.com 正常，仅此路径不通） | 改用 **SSH 通道**：生成 ed25519 密钥（`~/.ssh/id_ed25519`，无口令），公钥交用户添加至 GitHub 账号，推送改走 `git@github.com:...` SSH 地址。 |
+| WebFetch 复核仓库是否已私有时误判"仍公开" | WebFetch 对 `api.github.com` 有约 **15 分钟缓存**，返回的是转私有前的旧值（pushed_at 仍为旧日期） | 绕开缓存，在沙盒内直接 `curl https://api.github.com/repos/...`，实测返回 **404 = 已私有**，确认私有化成功。 |
+| 仓库转私有后 GitHub MCP 连接器对本仓库 404 | MCP 连接器仅有 `public_repo` scope，对私有库无权访问 | 远程复核改用 `git ls-remote` / `curl`；MCP 工具此后对本仓库不再可用。 |
+
+### 结论 / 产出
+
+- **环境基线锁定**：RuoYi 4.8.3 非分离版 + SB4/JDK17/MyBatis/Shiro/EhCache + MySQL 5.7.31@3307 + 独立 Vue3 前端（Vite 代理复用 Shiro Cookie）。
+- **版本管理就绪**：GitHub 私有仓库（`kg210532/CITMS_Zhzs_Management`，master 分支，SSH 认证），基线 `v0.0-baseline`，`.gitignore` 已排除敏感与构建产物。
+- **关键约束沉淀**：7 条红线、MySQL 5.7 禁用 CTE/窗口函数、32 条需求裁决 D-01~D-32、推送一律走 SSH（勿改 HTTPS）。
+- **下一步**：进入 P1 数据库设计与建库。
+
+---
+
+## P1 阶段 · 数据库设计与建库
+
+### 完成事项
+
+- **目标库**：MySQL 5.7.31 @ 3307 / 库 `ry`（用户为省内存停了 MySQL 8.0.11@3306，若依依赖的 3307 保持运行）。
+- **产出 4 份 SQL 脚本**（位于 `sql/` 目录）：
+  - `p1_01_schema.sql`：18 张 `citms_` 新建表（**8 业务实体 + 10 技术支撑**），含公共审计字段、`DECIMAL(18,2)` 金额、枚举存编码。
+  - `p1_02_dict.sql`：19 类 `citms_` 业务字典 / 115 条值。
+  - `p1_03_menu_org_user.sql`：12 部门树 / 6 业务角色 / 6 演示用户 / 29 业务菜单 / 关联，并隐藏若依演示部门。
+  - `p1_04_demo_data.sql`：企业 15 / 招商 25 / 建设 20 / 土地 20 / 税务 29 / 公告 3 / 审核 3 / 节假日 32 / 状态流转 34 / 关键字段 17（**全部虚构数据**）。
+- **关键决策落地**（对应技术方案附录 A）：
+  - D-02：状态机 `prev_status` 字段（暂停 / 搁置恢复用）。
+  - D-05：税务唯一约束 = (tax_id_number + tax_period + tax_type) 三元组 `uk_tax_triple`，已验证生效。
+  - D-06：企业主数据表 `citms_enterprise`（统一社会信用代码主键）。
+  - D-07：数据权限按上报人部门过滤。
+- **演示账号**（密码统一 `admin123`，复用 admin 哈希）：
+  `admin_citms`(系统管理员) / `reporter1`(上报) / `auditor1`(审核) / `analyst1`(分析) / `leader1`(领导) / `viewer1`(查看)。
+- **执行与校验**：
+  - S0 全量备份 `backup/ry_before_p1_20260901.sql`（66KB / 32 表）。
+  - S2 执行后验证：表总数 50 / 字典 29 类型 115 值 / 用户 8 / 角色 8 / 菜单 29 业务 / 部门 12 正常。
+  - S4 重启若依后端（仅重启 jar，不动 MySQL），8080 响应 **HTTP 200**，证明数据被应用正确加载。
+  - S6 git 提交 + 标签 **`v0.1-P1-db`** 推送 GitHub 私有仓库（master 至 `dca9dcd`）。
+
+### 遇到的问题与解决方案
+
+| 问题 | 原因 | 解决方案 |
+|------|------|----------|
+| `p1_03` 脚本首跑报 1054 错误（Unknown column 'remark'） | `sys_dept` 表**无 `remark` 字段**（与若依常见版本字段不一致） | 去掉 `remark` 字段；脚本前置 `DELETE` 幂等段，保障可安全重跑；修正后重跑成功。 |
+
+### 结论 / 产出
+
+- **数据库骨架建成**：`ry` 库由 32 表增至 **50 表**，业务表、字典、组织机构、角色菜单、演示数据全部就位，唯一约束与状态机机制已生效。
+- **可登录验证环境**：6 个演示账号（admin123）覆盖系统管理员 / 上报 / 审核 / 分析 / 领导 / 查看五类角色，便于后续按角色验证菜单与数据权限差异。
+- **版本留痕**：提交 + 标签 `v0.1-P1-db`，数据库阶段冻结门禁通过。
+- **待办（归入 P2）**：S5"6 账号浏览器登录看菜单差异"依赖 Vue3 前端，将在 P2 联调阶段验证。
+
+---
+
+## P2 阶段 · 前端脚手架与系统基础
+
+### 完成事项
+
+- **新建独立前端工程 `citms-ui/`**：Vite + Vue3 + Element Plus + Pinia + Vue Router + Axios；端口 5173，Vite 代理 `/dev-api` → 8080 **复用 Shiro Session Cookie 认证（零后端改造、无 CORS、无 JWT）**。
+- **登录页 `views/login`**：对接本机若依真实会话认证——`GET /captcha/captchaImage?type=math` 取算术验证码图 + `POST /login` 提交 `username/password/validateCode`；6 个演示账号（admin123）可登录。
+- **主框架 `layout`**：左侧动态菜单（递归渲染 `src/config/menu.js` 定义的 CITMS 业务树，menu_id ≥ 2000）+ 顶栏（系统名 `CitmsSystemManager` / 角色切换器 / 用户菜单 / 折叠按钮）。
+- **角色切换器 `RoleSwitch`**：顶栏下拉切换当前角色视图（演示账号均为单角色，切换即重渲染）；用户名→角色展示由 `src/config/accounts.js` 映射。
+- **字典组件 `DictTag` + `useDict` 钩子**：19 类业务字典由 P1 SQL 种子 `src/config/dictData.js` 预热进 Pinia，支持枚举值→标签翻译。
+- **页面**：首页看板 `dashboard`（欢迎+模块入口+阶段说明）、业务/管理页统一占位 `placeholder`、404 页。
+- **现代扁平政务风格主题**（主色 `#2563eb`）：彻底去除若依/RuoYi 字样——登录页/浏览器标签/顶栏/版权均为 `CitmsSystemManager`，动态菜单仅加载 CITMS 业务树，剔除若依默认演示菜单与重复的"系统管理"。
+- **工程文档 `citms-ui/README.md`**。
+
+### 遇到的问题与解决方案
+
+| 问题 | 原因 | 解决方案 |
+|------|------|----------|
+| 计划按 RuoYi-Vue 假设的 `getRouters` / `getInfo` / `dict/type/{type}` 接口在本后端不存在 | 本机若依是 **4.8.3 非分离版（Thymeleaf）**，这些 JSON 接口是 RuoYi-Vue 才有；其菜单/字典控制器只返回 Thymeleaf 视图或需 `system:menu:list` 等管理员权限的列表 | 改为**前端统一定义菜单树**（`src/config/menu.js`）与**字典种子**（`src/config/dictData.js`）；登录态由 JSESSIONID Cookie 维持。零后端改造，遵守"只增表不改若依原生表"红线。后续阶段可加 `/citms/menu/nav`、`/citms/user/info`、`/citms/dict/type/{type}` 三个只读接口进一步解耦。 |
+| 验证码接口返回的并非 `{img, uuid}` JSON | 非分离版 `GET /captcha/captchaImage` 直接输出 **JPEG 图片**，码值存于会话（`KAPTCHA_SESSION_KEY`），由 Shiro `CaptchaValidateFilter` 校验 `validateCode` 参数，**无 uuid** | 登录页用 `<img src="/dev-api/captcha/captchaImage?type=math">` 直接加载图片，表单提交 `validateCode` 即可。 |
+| 登录后菜单出现"系统设置/系统管理"重复 | 若依默认 `系统管理`(id=1) 与 P1 新增 `系统管理`(id=2021) 并存 | 前端动态菜单只渲染 CITMS 业务树（menu_id≥2000），自动隐藏若依默认菜单与重复项，无需改原生表。 |
+| **登录页能打开但登录全部报"错误/网络异常"** | Vite 开发服务器（上一次会话用 `npm run dev` 后台拉起）随会话结束被回收、进程不在，浏览器显示的是**缓存**的旧登录页；点击登录时前端请求 `/dev-api/login` 代理进程已停机 → 请求失败 | **重启 Vite 即可**：`cd /Users/chen_mac/WorkBuddy/2026-08-27-10-52-31/citms-ui && /Users/chen_mac/.workbuddy/binaries/node/versions/22.22.2/bin/npm run dev`（:5173）。重启后硬刷新浏览器、输入验证码图片上的**算术答案**（如 `7+3=?` 填 `10`）即可登录。账号密码见 P1 结论。 |
+| **Vite 重启后仍报"密码输入错误"（登录日志里 admin 能登但 admin_citms 等演示账号永远登不进）** | P1 脚本 `SELECT u.password FROM sys_user WHERE login_name='admin'` 复制了 admin 的密码哈希，但本机若依 4.8.3 的 `SysPasswordService.encryptPassword`（`ruoyi-framework/.../SysPasswordService.java:81-84`）**算法为 `MD5(loginName + password + salt)`**——把 `loginName` 也拼进哈希。所以 admin 的哈希是 `MD5("admin"+"admin123"+"111111")`，**不能**直接复用给 admin_citms（需要 `MD5("admin_citms"+"admin123"+"111111")`，两者完全不同）。 | ① 已对 DB 做一次性修复：`UPDATE sys_user SET password = MD5(CONCAT(login_name,'admin123','111111')) WHERE login_name IN ('admin_citms','reporter1','auditor1','analyst1','leader1','viewer1')`；备份表 `tmp_demo_user_pwd_backup_20260901`（6 行）保留以备回退。② 已同步修正 `sql/p1_03_menu_org_user.sql` 用户 INSERT 段，改为 `MD5(CONCAT(login_name,'admin123','111111'))`，避免后续重蹈。③ 顺带重启若依后端清掉 EhCache 里 admin_citms 因"密码错误 5 次"产生的账号锁定计数（重启 JVM = 清空 in-memory loginRecordCache）。 |
+
+### 结论 / 产出
+
+- **前端脚手架建成**：`npm install && npm run dev`（:5173）即可登录、查看 CITMS 动态菜单、切换角色、使用字典组件。
+- **品牌统一**：系统名 `CitmsSystemManager`，界面文字仍为中文，全站零若依字样。
+- **约束守住**：未改动后端原生表与框架代码，未新增 Maven 模块，未触碰 7 条红线。
+- **版本留痕**：P2 代码提交 + 标签 `v0.2-P2-frontend` 待联调验收后推送 GitHub 私有库。
+- **边界（后续阶段）**：业务功能页为占位；按角色隐藏菜单、用户真实信息展示待后端只读接口；ECharts 统计图表待"数据统计"模块实现。
+
+---
+
+## P3 阶段 · 招商引资模块端到端切片
+
+### 完成事项
+
+- 按用户明确优先级（先实现功能模块、跑通业务流程、数据权限合规；统计图表暂缓），完成**招商引资**模块的端到端垂直切片，作为其余模块（建设/土地/税务/审核/公告）的可复制模板。
+- **数据权限前置**：`sql/p3_01_invest_datascope_cols.sql` 为 `citms_investment_project` 增加 `dept_id`/`user_id` 两列（幂等），回填 25 行种子数据（dept_id 取上报人部门、user_id=reporter_id）；同步补 `sql/p1_01_schema.sql` 建表语句，保证可重复构建。
+- **后端 6 文件**（包 `com.ruoyi.citms`，纯新增、零改若依原生代码/表）：
+  - `domain/InvestProject.java`：全字段实体（继承 BaseEntity，手动 getter/setter，金额 `BigDecimal`，布尔 `Integer(0/1)`，`dept_id`/`user_id` 数据权限列）。
+  - `mapper/InvestProjectMapper.java` + `resources/mapper/citms/InvestProjectMapper.xml`：列表（带 `from ... i` 别名 + `${params.dataScope}` 数据权限片段）、详情、插入（仅业务字段）、更新（保留上报人/编号/创建信息）、逻辑删除、按前缀取最大编号。
+  - `service/IInvestProjectService.java` + `impl/InvestProjectServiceImpl.java`：`@DataScope(deptAlias="i",userAlias="i")` 列表；插入自动填充 上报人/部门/用户/编号(`ZS`+日期+4位序号)/状态(IN_TALK)/审核(DRAFT)/时间；更新采用**存量合并**（仅覆盖入参非空字段，避免部分更新把其他列置空）；导入按编号去重。
+  - `controller/InvestProjectController.java`：`/citms/invest/{list,/{id},add,edit,remove,export,importData,importTemplate}`，表单绑定（无 @RequestBody），写操作 `@RequiresPermissions("citms:invest:report")`，读操作 `@RequiresPermissions("citms:invest:list")`。
+- **权限读/写分离（数据权限合规关键修复）**：原所有端点共用 `citms:invest:report`，导致 viewer/auditor/analyst 等只读角色无法查看本部门/全部数据。`sql/p3_02_permissions.sql` 将菜单 2003 权限改为 `citms:invest:list`（授予全部 citms 角色 + admin），新增按钮 2101 权限 `citms:invest:report`（仅授予 reporter/leader/admin_citms/admin）。
+- **前端 3 件套**：`utils/request.js`（FormData 自动去 Content-Type；blob 响应原样返回供 Excel 下载）、`api/invest.js`（8 个接口）、`views/invest/report.vue`（搜索/表格/字典渲染/分页/增改对话框/导入导出）；`router/index.js` 与 `config/menu.js` 接线（菜单 2003 → 视图 InvestReport）。`npm run build` 通过（1695 模块，report 独立 chunk）。
+- **端到端验证（E2E）**：临时以 `-Dshiro.user.captchaEnabled=false` 启动后端（纯 JVM 参数、不改文件），用脚本 `e2e_invest_test.py` 驱动 6 角色登录→列表→新增→编辑→导出→删除全流程，并核验数据权限隔离，验证通过后恢复原启动参数（验证码重新开启）。
+
+### 遇到的问题与解决方案
+
+| 问题 | 原因 | 解决方案 |
+|------|------|----------|
+| viewer1/auditor1/analyst1 登录后列表返回空/异常 | `list`/`getInfo` 与写操作共用 `citms:invest:report` 权限，只读角色无该权限被 Shiro 重定向到登录页 | 拆分为 `citms:invest:list`（读，全员）+ `citms:invest:report`（写，仅 reporter/leader/admin），并播种菜单/角色权限（见 `p3_02_permissions.sql`）。 |
+| 编辑接口报 `Column 'project_name' cannot be null` | update mapper 更新全部列，仅传部分字段时其余列被置空，触发 NOT NULL 约束 | service 更新前先 `selectById` 取存量，仅用入参**非空字段**覆盖（`BeanUtils.copyProperties` + 忽略 null 属性名），保留未传字段与系统归属字段。 |
+| 登录报 `rememberMe` 空指针 | `SysLoginController.ajaxLogin` 的 `Boolean rememberMe` 未传时为 null，自动拆箱 NPE | 测试脚本登录表单补 `rememberMe=false`（真实前端登录页本就带该字段，仅脚本缺省）。 |
+| 后端 E2E 受图形验证码阻挡 | `CaptchaValidateFilter` 校验会话中的算术码，自动化无法获取 | 以 `-Dshiro.user.captchaEnabled=false` 临时关闭（运行时 JVM 参数，不改任何文件），验证完毕即恢复，最终态验证码开启、未授权访问 `/citms/invest/list` 回到 302 重定向。 |
+| `ps`/部分 shell 在沙箱受限；`curl` 走本机代理返回 502 | 环境限制 | 用 `lsof -ti:8080` 查端口、`curl --noproxy '*'` 绕过代理；后台 JVM 用 `run_in_background` 直接托管（不用 `nohup &`，避免进程组被杀）。 |
+
+### 结论 / 产出
+
+- **招商模块跑通**：增删改查 + 分页 + 数据权限 + Excel 导入导出 全链路可用，新增自动生成 `ZS20260901xxxx` 编号与 `IN_TALK/DRAFT` 初始状态。
+- **数据权限合规**：reporter1(仅本人) 见本人 4 行、leader1(本部门及下级) 见 203+2031/2032 共 4 行、viewer1(本部门) 见本部门(当前 0 行但可正常打开列表)、auditor/analyst/admin_citms(全部) 见 25 行；新增后各角色可见行数按权限正确增减，删除后回到基线。
+- **RBAC 修正**：读/写权限拆分，只读角色不再被锁死在登录页，写权限仅授予数据录入与管理人员。
+- **约束守住**：仅新增 `com.ruoyi.citms` 包与 `citms_` 表列；未改若依原生表/框架/`quartz`；未新建 Maven 模块；列表均经 PageHelper；依赖仅原规划。
+- **版本留痕**：本地提交 + 标签 `v0.3-P3-invest`（按约定**暂不推送**，待用户验收后指示再 push 私有库）。
+- **下一步**：以本切片为模板，复制实现 建设/土地/税务/审核/公告 模块（P3-1…P3-n），再进入"数据统计"模块（图表汇报）与全局数据权限联调。
+
+---
+
+## P3-建设阶段 · 建设模块端到端切片
+
+### 完成事项
+
+- **数据权限前置**：`sql/p3_03_construction_datascope_cols.sql` 为 `citms_construction_project` 增加 `dept_id`/`user_id` 两列（幂等，经 `information_schema` 判断），回填 20 行种子数据（dept_id 取上报人部门、user_id=reporter_id）；同步补 `sql/p1_01_schema.sql` 建表语句，保证可重复构建。
+- **后端 6 文件**（包 `com.ruoyi.citms`，纯新增、零改若依原生代码/表），完全复用招商切片模板：
+  - `domain/ConstructionProject.java`：全字段实体（继承 BaseEntity，手动 getter/setter，金额 `BigDecimal`，`isCompleted` 用 `Integer`，`dept_id`/`user_id` 数据权限列，`@Excel` 标注可导出字段，编号前缀 `JS`）。
+  - `mapper/ConstructionProjectMapper.java` + `resources/mapper/citms/ConstructionProjectMapper.xml`：列表（带 `from ... i` 别名 + `${params.dataScope}` 数据权限片段）、详情、插入（仅业务字段）、更新（保留上报人/编号/创建信息）、逻辑删除（`is_deleted=1`）、按前缀取最大编号（`like concat(#{prefix},'%')`）。
+  - `service/IConstructionProjectService.java` + `impl/ConstructionProjectServiceImpl.java`：`@DataScope(deptAlias="i",userAlias="i")` 列表；插入自动填充 上报人/部门/用户/编号(`JS`+yyyyMMdd+4位序号)/状态(`IN_PROGRESS`)/审核(`DRAFT`)/时间；更新采用**存量合并**（仅覆盖入参非空字段）；导入按编号去重。
+  - `controller/ConstructionProjectController.java`：`/citms/construct/{list,/{id},add,edit,remove,export,importData,importTemplate}`，表单绑定（无 @RequestBody），写操作 `@RequiresPermissions("citms:construct:report")`，读操作 `@RequiresPermissions("citms:construct:list")`。
+- **权限读/写分离**：`sql/p3_04_construction_permissions.sql` 将菜单 2004 权限改为 `citms:construct:list`（授予全部 citms 角色 + admin），新增按钮 2102 权限 `citms:construct:report`（仅授予 reporter/leader/admin_citms/admin）。
+- **前端 3 件套**：`api/construct.js`（8 个接口）、`views/construct/report.vue`（搜索/表格/字典渲染/分页/增改对话框/导入导出）、`router/index.js` 与 `config/menu.js` 接线（菜单 2004 → 视图 `ConstructReport`）；字典 `citms_con_status`/`citms_audit_status`/`citms_input_unit` 已播种（见 `p1_02_dict.sql`）。
+- **端到端验证（E2E）**：临时以 `-Dshiro.user.captchaEnabled=false` 启动后端（纯 JVM 参数、不改文件），用脚本 `e2e_construct_test.py` 驱动 6 角色登录→列表→新增→编辑→导出→删除全流程，并核验数据权限隔离与**只读角色越权新增被拒**，验证通过后恢复验证码开启、确认未授权访问 `/citms/construct/list` 回到 302。
+- **提交留痕**：本地提交 `4d173bc` + 标签 `v0.3-P3-construct`（按约定暂不推送）。
+
+### 遇到的问题与解决方案
+
+| 问题 | 原因 | 解决方案 |
+|------|------|----------|
+| 复用招商模板后后端启动落到随机端口 54475 | jar 内 `config/application.properties` 配 `server.port=8080`，但某次启动未显式指定端口、且 8080 当时被旧实例占用，Spring 退而求其次分配随机端口，导致 E2E 脚本（固定打 8080）连不上、整条验证链卡在"起服务" | 启动命令一律显式带 `--server.port=8080`（命令行参数优先级最高，覆盖一切配置）；后续所有后端启动统一此写法。 |
+| 编辑接口报 `Column 'project_xxx' cannot be null` | 与招商同一根因：update mapper 更新全部列，仅传部分字段时其余列被置空触发 NOT NULL 约束 | 复用招商的 service 存量合并写法（`BeanUtils.copyProperties` + 忽略 null 属性名），本次 E2E 编辑单字段已验证其他列保持。 |
+| 登录报 `rememberMe` 空指针 | `SysLoginController.ajaxLogin` 的 `Boolean rememberMe` 未传时为 null 自动拆箱 NPE | E2E 登录表单补 `rememberMe=false`（真实前端登录页本就带该字段）。 |
+| 后端 E2E 受图形验证码阻挡 / 只读角色新增被拦截后如何判定 | `CaptchaValidateFilter` 校验算术码；写操作 `@RequiresPermissions` 缺权限返回"您没有数据的权限" | 临时 `-Dshiro.user.captchaEnabled=false` 关闭验证码做自动化；越权用例直接断言返回非 0 码或 500 提示，验证只读角色确无 `citms:construct:report`。 |
+
+### 结论 / 产出
+
+- **建设模块跑通**：增删改查 + 分页 + 数据权限 + Excel 导入导出 全链路可用；新增自动生成 `JS20260901xxxx` 编号与 `IN_PROGRESS/DRAFT` 初始状态。
+- **数据权限合规（E2E 实测）**：reporter1(仅本人) 初始可见 4 行、leader1(本部门及下级) 4 行、viewer1(本部门) 0 行（可正常打开空列表）、auditor/analyst/admin_citms(全部) 各 20 行；reporter1 新增后各角色可见行数增量符合预期（reporter+1/leader+1/viewer+0/全部+1），删除后回到基线；viewer1 越权新增被正确拒绝。
+- **RBAC 修正**：读/写权限拆分，只读角色可查看本部门/全部数据但无法写入，写权限仅授予数据录入与管理人员。
+- **约束守住**：仅新增 `com.ruoyi.citms` 包与 `citms_` 表列；未改若依原生表/框架；列表均经 PageHelper；依赖仅原规划。
+- **版本留痕**：本地提交 `4d173bc` + 标签 `v0.3-P3-construct`（按约定**暂不推送**，待用户验收后指示再 push 私有库）。
+- **下一步**：以招商/建设切片为模板，复制实现 土地/税务/审核/公告 模块（注意税务表 `citms_tax_data` 有 `uk_tax_triple` 唯一约束、导入按三元组去重），再进入"数据统计"模块（图表汇报）与全局数据权限联调。
+
+---
+
+## P3-土地阶段 · 土地出让模块端到端切片
+
+### 完成事项
+
+- **数据权限前置**：`sql/p3_05_land_datascope_cols.sql` 为 `citms_land_transfer` 增加 `dept_id`/`user_id` 两列（幂等，经 `information_schema` 判断），回填 20 行演示数据（`user_id=reporter_id`、`dept_id` 取自上报人部门）；同步补 `sql/p1_01_schema.sql` 建表语句。
+- **后端 6 文件**（包 `com.ruoyi.citms`，纯新增、零改若依原生代码/表），复用招商/建设模板：
+  - `domain/LandTransfer.java`：全字段实体（编号 `plot_number` 前缀 `TD`；出让状态 `transfer_status`/付款状态 `payment_status`/地块性质 `land_nature`/供地方式 `supply_method` 四字典；`dept_id`/`user_id` 数据权限列）。
+  - `mapper/LandTransferMapper.java` + `resources/mapper/citms/LandTransferMapper.xml`（**注意：XML 必须放 `src/main/resources/mapper/citms/`，勿放 `src/main/java/...`，否则 Maven 不复制到 target/classes，MyBatis 报 Invalid bound statement**）：列表（带 `from ... i` 别名 + `${params.dataScope}`）、详情、插入（仅业务字段）、更新（保留上报人/编号/创建信息）、逻辑删除、`selectMaxPlotNumberByPrefix`。
+  - `service/ILandTransferService.java` + `impl/LandTransferServiceImpl.java`：`@DataScope(deptAlias="i",userAlias="i")`；插入自动填充 上报人/部门/用户/`plot_number`(`TD`+yyyyMMdd+4位序号)/`land_nature`(默认 INDUSTRIAL)/`supply_method`(默认 LISTING)/`transfer_status`(默认 LISTING)/`payment_status`(默认 UNPAID)/`audit_status`(默认 DRAFT)/时间；更新采用存量合并；导入按 `plot_number` 去重。
+  - `controller/LandTransferController.java`：`/citms/land/{list,/{id},add,edit,remove,export,importData,importTemplate}`，写操作 `@RequiresPermissions("citms:land:report")`，读操作 `@RequiresPermissions("citms:land:list")`。
+- **权限读/写分离**：`sql/p3_06_land_permissions.sql` 将菜单 2005 权限改为 `citms:land:list`（授予全部 citms 角色 + admin），新增按钮 2103 权限 `citms:land:report`（仅授予 reporter/leader/admin_citms/admin）。
+- **前端 3 件套**：`api/land.js`、`views/land/report.vue`（搜索/表格/字典渲染/分页/增改对话框/导入导出）、`router/index.js` 与 `config/menu.js` 接线（菜单 2005 → 视图 `LandReport`，字典 `citms_land_nature`/`citms_supply_method`/`citms_land_transfer_status`/`citms_payment_status`/`citms_audit_status` 均已播种）。
+- **端到端验证（E2E）**：临时 `-Dshiro.user.captchaEnabled=false` 启动后端，脚本 `e2e_land_test.py` 驱动 6 角色登录→列表→新增→编辑→导出→删除全流程，核验数据权限隔离与只读角色越权新增被拒；通过后恢复验证码开启、确认未授权访问 `/citms/land/list` 回到 302。
+- **提交留痕**：本地提交 `0cdbe9e` + 标签 `v0.3-P3-land`（按约定暂不推送）。
+
+### 遇到的问题与解决方案
+
+| 问题 | 原因 | 解决方案 |
+|------|------|----------|
+| E2E 报 `Invalid bound statement (not found): ...LandTransferMapper.selectMaxPlotNumberByPrefix`，且所有列表返回 `total=None` | **Mapper XML 错放到 `src/main/java/com/ruoyi/citms/resources/mapper/`**，Maven 默认不把 `src/main/java` 下的 `.xml` 复制到 `target/classes`，MyBatis 完全没加载到该 Mapper 的任何语句 | 将 XML 移至正确位置 `src/main/resources/mapper/citms/LandTransferMapper.xml`（与建设模块一致），重新 `mvn package`，确认 `target/classes/mapper/citms/LandTransferMapper.xml` 存在后 E2E 全绿。**教训：本项目的 Mapper XML 一律放 `src/main/resources/mapper/` 下。** |
+| 编辑接口报 `Column ... cannot be null` | update mapper 更新全部列，部分字段置空触发 NOT NULL | 复用存量合并（`BeanUtils.copyProperties` + 忽略 null 属性名），本次 E2E 编辑单字段已验证其他列保持。 |
+| 登录报 `rememberMe` 空指针 | `SysLoginController.ajaxLogin` 的 `Boolean rememberMe` 未传为 null 自动拆箱 NPE | E2E 登录表单补 `rememberMe=false`。 |
+| 后端启动落到随机端口 | jar 内 `server.port=8080` 未生效 | 启动命令显式带 `--server.port=8080`。 |
+
+### 结论 / 产出
+
+- **土地出让模块跑通**：增删改查 + 分页 + 数据权限 + Excel 导入导出 全链路可用；新增自动生成 `TD20260901xxxx` 编号与 `LISTING/UNPAID/DRAFT` 初始状态。
+- **数据权限合规（E2E 实测）**：reporter1(仅本人)=4、leader1(本部门及下级)=4、viewer1(本部门)=0（可正常打开空列表）、auditor/analyst/admin_citms(全部)=20；reporter1 新增后增量 reporter+1/leader+1/viewer+0/全部+1，删除后回到基线；viewer1 越权新增被正确拒绝。
+- **RBAC 修正**：读/写权限拆分，只读角色可查看本部门/全部数据但无法写入。
+- **约束守住**：仅新增 `com.ruoyi.citms` 包与 `citms_` 表列；未改若依原生表/框架。
+- **下一步**：复制实现 税务/审核/公告 模块（税务表 `citms_tax_data` 有 `uk_tax_triple` 唯一约束，导入按三元组去重）。
+
+---
+
+## P3-税务 阶段 · 税务数据模块端到端切片
+
+> 状态：✅ 已完成（2026-09-01）。本阶段在 建设/土地 切片验证通过的同一模板上，复刻 **税务数据模块**，并落地其专属业务规则——导入按 `(纳税人识别号 + 税款所属期 + 税种)` 三元组去重（`uk_tax_triple`，D-05）。
+
+### 完成事项
+
+- **后端 6 件套**（包 `com.ruoyi.citms`，沿用既有模板，未改若依原生表/框架）：
+  - `domain/TaxData.java`：业务实体，金额单位恒为「万元」；`dept_id`/`user_id` 数据权限列；`@Excel` 标注导入导出列（纳税人名称/识别号/所属期/税种/金额/年度/月份/审核状态等）。
+  - `mapper/TaxDataMapper.java` + `resources/mapper/citms/TaxDataMapper.xml`（**已放正确路径 `src/main/resources/mapper/citms/`**）：列表（带 `from ... i` 别名 + `${params.dataScope}`）、详情、插入（仅业务字段）、更新（保留归属字段）、逻辑删除、`selectTaxDataByTriple(taxIdNumber, taxPeriod, taxType)`（三元组查重）。
+  - `service/ITaxDataService.java` + `impl/TaxDataServiceImpl.java`：`@DataScope(deptAlias="i",userAlias="i")`；插入自动填充 上报人/部门/用户/`tax_id`(UUID)/`audit_status`(默认 DRAFT)/时间；更新采用存量合并（忽略 null 属性，不置空其他列）；**导入按三元组去重**——`selectTaxDataByTriple` 命中则跳过（默认 `updateSupport=false`）或更新（开启时）。
+  - `controller/TaxDataController.java`：`/citms/tax/{list,/{id},add,edit,remove,export,importData,importTemplate}`，写操作 `@RequiresPermissions("citms:tax:report")`，读操作 `@RequiresPermissions("citms:tax:list")`。
+- **数据权限落地**：`sql/p3_07_tax_datascope_cols.sql` 为 `citms_tax_data` 增加 `dept_id`/`user_id` 列并回填 29 行演示数据；`sql/p3_08_tax_permissions.sql` 将菜单 2006 权限置为 `citms:tax:list`（授予全部 citms 角色 + admin），新增按钮 2104 权限 `citms:tax:report`（仅授予 reporter/leader/admin_citms/admin）。`p1_01_schema.sql` 同步补充两列（以 `UNIQUE KEY uk_tax_triple` 为锚点插入，避开行尾空白差异）。
+- **前端 3 件套**：`api/tax.js`、`views/tax/report.vue`（按纳税人名称/识别号/所属期/税种/审核状态搜索，表格渲染 `citms_tax_type`/`citms_audit_status` 字典，分页 + 增改对话框 + 导入导出）、`router/index.js` 注册 `TaxReport` 视图、`config/menu.js` 将菜单 2006 指向 `perms: citms:tax:list` + `view: TaxReport`（修正此前误写的 `citms:tax:report`）。
+- **端到端验证（E2E）**：临时 `-Dshiro.user.captchaEnabled=false` 启动后端，`e2e_tax_test.py` 驱动 6 角色全流程，并额外验证税务专属的三元组去重导入；通过后恢复验证码开启、确认未授权访问回到登录拦截。
+- **提交留痕**：本地提交 `a4da116` + 标签 `v0.3-P3-tax`（按约定暂不推送）。
+
+### 遇到的问题与解决方案
+
+| 问题 | 原因 | 解决方案 |
+|------|------|----------|
+| 后台启动报 `UnsupportedClassVersionError: class file version 61.0 ... only recognizes up to 52.0` | 本机 `java` 默认指向 **JDK 8**（`/usr/local/opt/jdk8`），而 jar 由 JDK 17 编译 | 启动后端一律用显式路径 `/usr/local/opt/jdk17/Contents/Home/bin/java`；约定：本机 RuoYi 4.8.3 必须用 JDK 17 跑 jar。 |
+| E2E 误判"无重定向" | `urllib` 默认自动跟随 302，未授权请求被带到 `/login` 后返回 200 登录页 | 改判依据：普通请求返回登录页 HTML、`X-Requested-With` 请求返回 `{"code":"1","msg":"未登录或登录超时..."}`；均以"被拦截"判定通过。 |
+| 登录提交错验证码仍要走验证码校验 | 恢复 `captchaEnabled=true` 默认后，登录必须带有效 `validateCode` | E2E 用 `captcha=false` 仅作临时绕过；最终态以错误验证码登录返回 `{"code":500,"msg":"验证码错误"}` 确认验证码已恢复。 |
+| Mapper XML 路径风险 | 土地阶段已踩坑（XML 放 `src/main/java` 下导致 `Invalid bound statement`）；本次在 `resources/mapper/citms/` 一次性放对 | 已固化为项目约定：Mapper XML 一律放 `src/main/resources/mapper/`。 |
+
+### 结论 / 产出
+
+- **税务数据模块跑通**：增删改查 + 分页 + 数据权限 + Excel 导入导出 全链路可用；新增自动生成 UUID `tax_id` 与 `DRAFT` 初始审核状态。
+- **数据权限合规（E2E 实测）**：reporter1/leader1/viewer1 初始可见 0 行（其部门 2031/203/201 无税务回填数据），auditor/analyst/admin_citms 可见 29 行（全部）；reporter1 新增后增量 reporter+1/leader+1/viewer+0/全部+1，删除后回到基线；viewer1 越权新增被正确拒绝。
+- **税务专属规则生效（uk_tax_triple）**：导入新三元组 → 插入成功（计数 +1）；导入重复三元组（含与既有 29 行中任一条同号同期同税种）→ 提示「已存在」并跳过（计数不变）；证明去重逻辑对"本批新增"与"历史存量"均生效。
+- **RBAC 修正**：读/写权限拆分（列表 `citms:tax:list` 全角色可见，写入 `citms:tax:report` 仅上报/主管/管理员）。
+- **约束守住**：仅新增 `com.ruoyi.citms` 包与 `citms_` 表列；未改若依原生表/框架。
+- **下一步**：复制实现 审核/公告 模块（审核为工作流、公告为富文本 + Jsoup 清洗，与纯 CRUD 切片不同，需单独设计）。
+
+---
+
+## P3-公告 阶段 · 通知公告模块端到端切片
+
+> 状态：✅ 已完成（2026-09-01）。本阶段在既有模板上复刻 **通知公告模块**，差异点：① 富文本 `content` 入库前须经 Jsoup 白名单清洗（防存储型 XSS）；② 含「发布/撤回」状态机（DRAFT→PUBLISHED→WITHDRAWN）；③ 复用数据权限（按发布人部门过滤）。
+
+### 完成事项
+
+- **后端 6 件套**（包 `com.ruoyi.citms`，未改若依原生表/框架）：
+  - `domain/Notice.java`：公告实体；`dept_id`/`user_id` 数据权限列；`content` 富文本（无 `@Excel`，不进 Excel）；其余字段 `@Excel` 用于导出。
+  - `mapper/NoticeMapper.java` + `resources/mapper/citms/NoticeMapper.xml`（已放正确路径）：列表（带 `from ... i` 别名 + `${params.dataScope}`）、详情、插入（`useGeneratedKeys`）、更新（存量合并）、逻辑删除、`Base_Column_List`。**关键修正**：XML 补显式 `<resultMap id="NoticeResult">`，将 `notice_id/dept_id/user_id/publisher_id/publish_time/remind_method/notice_type/is_deleted` 等下划线列逐一映射到驼峰属性（见下「遇到的问题」）。
+  - `service/INoticeService.java` + `impl/NoticeServiceImpl.java`：`@DataScope(deptAlias="i",userAlias="i")`；插入经 `HtmlSanitizer.sanitize` 清洗 content、自动生成 `notice_id`(`NOT`+UUID14)、`status`(默认 DRAFT)、归属（发布人=`ShiroUtils.getUserId()`、部门/用户列供数据权限）；更新存量合并且同样清洗 content；`publish`→PUBLISHED+写入 `publish_time`+发布人，`withdraw`→WITHDRAWN。
+  - `controller/NoticeController.java`：`/citms/notice/{list,/{id},add,edit,remove,publish/{id},withdraw/{id},export}`，读 `citms:notice:list`、写 `citms:notice:report`；表单绑定（`add(Notice)`/`edit(Notice)`/`remove(@RequestParam("ids") String)`）。
+  - `util/HtmlSanitizer.java`：Jsoup `Safelist.relaxed()` + 放开 `img/table/...` 与安全属性，过滤 `script/iframe/on*`/危险协议，保留排版标签。
+- **依赖**：`ruoyi-admin/pom.xml` 增加 `org.jsoup:jsoup:1.18.1`（P0 已批准但此前漏加，本次补齐）。
+- **数据权限落地**：`sql/p3_09_notice_datascope_cols.sql` 为 `citms_notice` 增加 `dept_id`/`user_id` 列并按 `publisher_id` 关联回填；`sql/p3_10_notice_permissions.sql` 将菜单 2016 权限置 `citms:notice:list`（授予全部 citms 角色 + admin），新增按钮 2105 `citms:notice:report`（仅授予 reporter/leader/admin_citms/admin）。`p1_01_schema.sql` 同步补两列（CREATE TABLE 口径，保证可复现）。
+- **前端 3 件套**：`api/notice.js`、`views/notice/report.vue`（按标题/类型/状态搜索，字典 `citms_notice_type`/`citms_notice_status` 渲染，分页 + 增改对话框含富文本 textarea + 发布/撤回/删除二次确认 + 导出）、`router/index.js` 注册 `NoticeReport` 视图、`config/menu.js` 将菜单 2016 指向 `perms: citms:notice:list` + `view: NoticeReport`。
+- **端到端验证（E2E）**：临时 `-Dshiro.user.captchaEnabled=false` 启动后端，`e2e_notice_test.py` 驱动 6 角色全流程，并验证 XSS 清洗、发布/撤回状态机、数据权限隔离、只读角色越权新增被拒；通过后恢复验证码开启、确认未授权访问 `/citms/notice/list` 回到 302、错误验证码登录返回 `{"code":500,"msg":"验证码错误"}`。
+- **提交留痕**：本地提交 `b93bc9a` + 标签 `v0.3-P3-notice`（按约定暂不推送）。
+
+### 遇到的问题与解决方案
+
+| 问题 | 原因 | 解决方案 |
+|------|------|----------|
+| 列表回查 `noticeId/deptId/userId/publisherId` 全为 null（但行仍按部门出现在 reporter1/leader1 列表） | 本项目 `mybatis-config.xml` 中 `mapUnderscoreToCamelCase` 被**注释关闭**；NoticeMapper 用了 `resultType=Notice` 自动映射，下划线列无法映射到驼峰属性（tax/土地/建设/招商均用显式 `<resultMap>` 规避，唯独 notice 漏了） | 为 `NoticeMapper.xml` 补显式 `<resultMap id="NoticeResult">`，逐列声明 `column→property`；重建后字段全部正确返回（`noticeId=NOT...`、`deptId=2031`、`userId=101`、`publisherId=101`）。**教训：本项目所有 citms Mapper 必须用显式 resultMap，不能依赖自动驼峰。** |
+| 编译报 `找不到符号 RequestParam` | Controller 用了 `@RequestParam` 但漏 import | 补 `import org.springframework.web.bind.annotation.RequestParam;`，并同步移除未使用的 `@RequestBody` import。 |
+| Controller 初版误用 `@PreAuthorize`（Spring Security 注解） | 本项目是 Shiro，非 Spring Security | 改回 `@RequiresPermissions`（与建设/土地/税务一致）。 |
+| 权限 SQL 初次 `INSERT sys_menu` 报 `Unknown column 'path'` | 误用 RuoYi-Vue 的 `sys_menu` 列（`path`/`component`/`query`/`route_name`），而本 4.8.3 非分离版 `sys_menu` 无这些列 | 改用旧表列（`url`/`target`/`is_refresh`/`menu_type`/`perms` 等）重写 `p3_10`，按钮 2105 创建并授权成功。 |
+
+### 结论 / 产出
+
+- **通知公告模块跑通**：增删改查 + 分页 + 数据权限 + 富文本清洗 + 发布/撤回状态机 + Excel 导出 全链路可用。
+- **XSS 防护生效（E2E 实测）**：content 含 `<script>alert(1)</script>` 与 `<img src=x onerror=...>` 入库后被剥离，安全标签 `<b>安全加粗</b>`/`<p>` 保留。
+- **状态机正确**：DRAFT 新增 → 发布 → PUBLISHED（写入 publish_time）→ 撤回 → WITHDRAWN。
+- **数据权限合规（E2E 实测）**：reporter1/leader1/viewer1 初始 0 行（其部门无公告回填），auditor/analyst/admin_citms 初始 3 行（既有公告，部门不在上述三者 lineage）；reporter1 新增后增量 reporter+1/leader+1/viewer+0/全部+1，删除后回到基线；viewer1 越权新增被拒（`citms:notice:report` 无权限）。
+- **约束守住**：仅新增 `com.ruoyi.citms` 包与 `citms_` 表列；未改若依原生表/框架。
+- **下一步**：复制实现 **审核（Audit）模块**——按用户选定做「完整工作流切片」：提交申请→PENDING、审核员通过(→APPROVED)/驳回(→REJECTED，需填写≥10字意见)、变更明细查看；数据权限按申请人部门过滤，审核员(role scope=1)看全部。
+
+### P3 审核模块（Audit）端到端切片（已完成 ✅）
+
+- **差异点（工作流，非纯 CRUD）**：状态机 `DRAFT→提交→PENDING→审核员通过(APPROVED/PASS) / 驳回(REJECTED/REJECT)`；驳回意见须≥10字；职责分离（不能审核本人提交）；已审批通过(APPROVED)记录不可删除（留痕）；`change_detail` 记录 ADD/UPDATE 类申请的变更说明。
+- **后端 6 件套**（com.ruoyi.citms）：`AuditRecord` 实体 / `AuditMapper`+XML（含**显式 resultMap**，复用 P3-公告 教训）/ `IAuditService`+`AuditServiceImpl` / `AuditController`；Shiro `@RequiresPermissions`：list/getInfo=`citms:audit:list`，其余=`citms:audit:report`。
+- **Service 工作流守卫**：`submit` 限 DRAFT；`pass`/`reject` 限 PENDING 且申请人≠当前用户（分离职责），`reject` 校验 opinion≥10字（否则抛 `ServiceException`）；`deleteAuditByIds` 在 SQL 层排除 APPROVED（仅 DRAFT/PENDING/REJECTED 可逻辑删）。
+- **权限**：菜单 2011→`citms:audit:list`（全 7 角色）；按钮 2106→`citms:audit:report`（reporter/leader/auditor/admin_citms/admin，viewer/analyst 只读）。`p3_11` 给 `citms_audit_record` 补 `dept_id`/`user_id`/`change_detail`（线上表此前已含三列，`p3_11` 改为幂等守卫+回填）；`p3_12` 用旧表列写 sys_menu。
+- **前端**：`api/audit.js` + `views/audit/report.vue`（搜索/列表/提交/通过/驳回/明细/编辑/删除/导出）+ 路由 `AuditReport` + 菜单 2011 挂 `view:AuditReport`。
+- **E2E 全绿**（`e2e_audit_test.py`）：6 角色数据权限隔离（reporter/leader/auditor/analyst/admin 初始 3 行本部门数据、viewer 0 行；新增后 Δ 断言全对）；viewer 越权新增被拒；本人审本人被拒；提交→PENDING；审核员通过→APPROVED/PASS（auditorId/auditTime 记录）；驳回短意见被拒、合规意见→REJECTED/REJECT（auditOpinion 保存）；删除守卫（APPROVED 不可删、REJECTED 可删）；SQL 清理保证可重复。
+- **⚠️ 环境不一致（需用户确认）**：`application-druid.yml` 配 `localhost:3307`，但本机当前运行的 MySQL 在 **3306**（CITMS 的 `ry` 库数据也在 3306）。本次 SQL 与 E2E 均在 3306 执行；后端以运行时 `-Dspring.datasource.druid.master.url=...3306` 覆盖启动。请确认期望端口——若应统一 3307，需另起 3307 实例并迁移 `ry`；若即 3306，建议把配置改 3306，避免下次启动连不上。
+- **提交**：本地 + 标签 `v0.3-P3-audit`（未 push，按约定验收后 push）。
+- **下一步**：P3 全部 6 模块（招商/建设/土地/税务/公告/审核）已完成；转入「数据统计」图表 + 全局数据权限联调，或按你节奏安排细节回归测试。
+
+### IDOR 跨部门越权漏洞修复（已完成 ✅）— 2026-09-03
+
+- **根因**：P3 六模块按 ID 的 getInfo/edit/remove（及 Audit submit/pass/reject 内部）原只过 `@RequiresPermissions` 功能权限，无部门校验 → 改 URL 的 ID 即可跨部门读写删（IDOR）。
+- **修复方案**（仅改 com.ruoyi.citms，不动框架）：对外接口方法加 `@DataScope(deptAlias="i",userAlias="i")` + 注入实体 + 调 `selectXxxByIdAuth(实体)` 判 null 抛 `ServiceException("您没有该数据的权限，请联系管理员添加权限")` 兜底守卫。Spring AOP 自调用失效规避：实体入参公开方法 + 授权查询方法（Controller 经接口调用走代理）。
+- **改动文件**：6 模块 Service 实现层（Land/Tax/Notice/Invest/Construction/Audit）select/update/delete 三处守卫；Notice publish/withdraw、Audit submit/pass/reject 状态机 + 禁审本人；6 个 Controller 适配新签名（getInfo 传实体、remove 传 params.ids）；新增 Mapper `selectXxxByIdAuth`（XML 带 `${params.dataScope}`）。
+- **E2E 实锤**（`e2e_idor_test.py`，仅标准库）：reporter1(dept 2031, scope=5) 跨部门 GET/edit/remove land&notice 均返回 `code=500 您没有该数据的权限`；admin_citms(dept 200, scope=1) 同部门正常；auditor1 自审被 `不能审核本人提交的申请` 拦截。RESULT: PASS（7 项）。
+- **关键约定（踩坑）**：① 成功响应码是 0 非 200（`AjaxResult.Type.SUCCESS(0)`）；② RuoYi 非分离版靠 `X-Requested-With: XMLHttpRequest` 区分 AJAX，异常带该头返回 JSON、不带返回 HTML 错误页；③ 演示账号 reporter1 持有 `citms:land:report`（能进 edit/remove 接口），故其 edit/remove 被**数据权限守卫**拦截而非功能权限。
+- **交付**：本地 commit `e146b5e`（31 files, +489/-74）+ 标签 `v0.4-idor-fix`（已推 GitHub 私有库 master 与 tag）。8080 后端现以默认配置（验证码开启）运行修复版 jar。
+- **账号权限速查**：reporter1(dept 2031, scope=5 仅本人) 持 `:list`/`:report`；admin_citms/auditor1/analyst1(dept 200, scope=1) 全可见；leader1(dept 203, scope=4 本部门及子)；viewer1(dept 201, scope=3 仅本部门)。密码均 admin123（哈希 `MD5(loginName+password+salt)`）。
+
+### IDOR 修复收尾 · Audit edit 跨部门编辑缺口补齐（已完成 ✅）— 2026-09-03
+
+- **复核发现的唯一实质缺口**：上轮 IDOR 修复对 Land/Tax/Notice/Invest/Construction 五模块的 `updateXxx` 均加了 `@DataScope` + `selectXxxByIdAuth` 守卫，但 **Audit 的 `updateAudit` 漏加**——其内部用非授权版 `selectAuditById(id)` 按裸 id 取数、不校验部门归属。而 `AuditController.edit` 的 `@RequiresPermissions("citms:audit:report")` 对所有持有 `:report` 的角色（含 reporter1 scope=5 仅本人）均可达 → 形成「跨部门编辑 IDOR」。静态复核确认：6 个 impl 共 25 处 `@DataScope`、19 处守卫异常文案，唯独 Audit 的 `updateAudit` 缺守卫。
+- **修复**：`AuditServiceImpl.updateAudit` 加 `@DataScope(deptAlias="i",userAlias="i")`，并改用已存在的 `selectAuditByIdAuth(auditRecord)` 做守卫（判 null 抛 `您没有该数据的权限`）；复用既有 Mapper 方法，**无新增 SQL/XML**。与五模块 `updateXxx` 守卫完全对齐。
+- **submit/pass/reject 维持原设计**：经 `Long id` + 状态机 + 禁审本人，属跨部门的审核工作流（审核员 scope=1 需处理他部门记录），非 read/edit 越权，**不改**。
+- **E2E 全绿（9 项）**：`e2e_idor_test.py` 新增 `test_audit_edit_idor`——reporter1 编辑他部门 audit 记录 → `code=500 您没有该数据的权限`（拦截成功）；admin_citms 同操作 → `code=0 操作成功`（放行正常）。其余原 7 项（land/notice 的 GET/REMOVE + admin 对照 + auditor1 自审）保持 PASS。
+- **验证链**：`/tmp` 副本 `mvn -o clean package -DskipTests` 全量重建（避开沙箱对仓库 `.git` 写限制）→ 抽取 class 确认 `@DataScope` 常量与 `selectAuditByIdAuth` 引用入字节码 → 以关闭验证码的测试 jar 跑 E2E（纯 JVM 参数/yml 临时改，交付 jar 保持 `captchaEnabled: true`）→ 全绿后把修复版 jar 同步回仓库 `target/` 并以默认配置（验证码开）在 8080 重启，自检空验证码登录返回 `验证码错误` 即默认态正确。
+- **交付**：本地新增 commit `adaf96e`（fix: 补齐 Audit edit 数据权限守卫）+ 标签 `v0.4-idor-fix` 前移指向新 HEAD（已推 GitHub 私有库 master `1483c3c..adaf96e` 与 tag）。8080 现以默认配置（验证码开启）运行修复版 jar。
+- **遗留环境事项**：`git` 操作在沙箱中写 `.git` 受 `Operation not permitted`，每次 git 命令后须 `find .git -name '*.lock' -delete` 清理 `index.lock` 残留（外部 `rm` 可删、git 内部 unlink 被拒）；后台 java 进程偶被沙箱回收，长驻需用 `run_in_background` 直接托管。
+
+---
+
+## P4 阶段 · 审核引擎最小闭环（已完成 ✅）— 2026-09-04
+
+> 状态：✅ 已完成。在 P3 审核「工作流切片」基础上，补齐**审核引擎**：提交时冻结前后值、逐字段生成变更明细、审核通过后才写回业务主表、超时提醒。本地 commit `4c366f4`（23 files, +1374）+ 标签 `v0.5-P4-audit`，**已 push** GitHub 私有库 master。
+
+### 完成事项
+
+- **DB 增量**：`sql/p4_01_audit_proposed.sql` 为 `citms_audit_record` 增加 `proposed_data` 列（TEXT，存申请人提交的新值 JSON `{"字段名":"新值"}`）；执行前已备份为 `citms_audit_record_bak_20260904`。
+- **后端（com.ruoyi.citms，纯新增 + 局部增强，零改若依原生表/框架）**：
+  - 新增实体：`AuditChangeDetail`（变更明细）、`AuditFieldMeta`（字段元信息）、`Message`/`MessageReceiver`（超时提醒用，此前无 Java 类）。
+  - 新增 Mapper：`AuditChangeDetailMapper`(+XML，显式 resultMap)、`MessageMapper`(+XML)。
+  - `AuditFieldRegistry`：按 businessType 硬编码 5 张业务表可比对字段，用 `java.beans.PropertyDescriptor` 反射读写实体（P10 改读 `citms_audit_key_field` 配置表，仅需替换 `getFields()`）。
+  - `AuditTimeoutTask` + `CitmsScheduleConfig`（新增 `@EnableScheduling`，框架原无定时调度）：每日 09:00 扫 PENDING 超 3 天 → 写 `citms_message`+`citms_message_receiver`（接收人=申请人，因系统无审核人指派数据）。
+  - 增强：`AuditRecord` 增 `proposedData`；`AuditMapper.xml` 四处加 `proposed_data`；`IAuditService` 增取字段元信息/变更明细方法；`AuditServiceImpl.submit()` 算 diff、`pass()` 写回主表（均 `@Transactional`）；`AuditController` 增两接口 `/fields`、`/changes/{auditId}`。
+- **前端**：`api/dict.js`（新）、`components/ChangeCompare.vue`（前后对比，关键字段高亮）、重写 `views/audit/report.vue`（按业务类型动态出字段填新值 + 接入 ChangeCompare）。
+- **E2E 全绿**（`e2e_p4_audit_test.py`，16/16）：提交→看前后对比→通过前主表不变→通过后才写回→驳回不写回。
+
+### 架构要点（维护必读）
+
+1. **diff 输入源 = `citms_audit_record.proposed_data`**：提交时与业务表当前值比对，逐字段写入 `citms_audit_change_detail`（`is_effective=0`）。`change_detail` 仅为自由文本，无法支撑逐字段对比。
+2. **写回机制 = `AuditFieldRegistry`**：按 businessType 硬编码字段（name/label/dictType/type），反射读写实体，规避 5 套重复写回代码。**字段名必须与实体属性名完全一致**，不一致时静默跳过（readValue 返回空串）。
+3. **写回范围 = 仅 UPDATE**：ADD 类主表行不存在，自动建行需生成业务编号（模块特有逻辑），超出最小闭环→留 P10；ADD 仍记录变更明细（旧值为空）。
+4. **状态机仍硬编码**（DRAFT/PENDING/APPROVED/REJECTED 字面量），P10 才配置化（读 `citms_status_transition`）。
+5. **事务必需**：`submit()`/`pass()` 均 `@Transactional(rollbackFor=Exception.class)`，否则"状态已置 APPROVED 但写回失败"会留脏数据。
+6. **验收口径**：提交→看前后对比→通过/驳回→**主表通过前未变、通过后才变**。
+
+### 遇到的问题与解决方案
+
+| 问题 | 原因 | 解决方案 |
+|------|------|----------|
+| 仅提交 1 字段却生成 8 条变更明细（7 条新值为空，对比页误显"清空"） | `computeAndStoreDiff` 把「proposed_data 里没出现的字段」默认成空串 `""`，`旧值≠空`误判为清空 | 循环开头加 `if (!newValues.containsKey(meta.getName())) continue;`——**未提交=不变更，绝不默认成清空**；E2E 加防回归断言（明细条数必须等于提交字段数） |
+| 后端启动落随机端口 56329（被 WorkBuddy Electron 占用） | 配置写了 8080，但不加参数会落随机端口 | 启动一律显式 `--server.port=8080` |
+| `.git/index.lock` 残留（崩溃遗留）致 commit 失败 | 上次崩溃残留 | `find .git -name '*.lock' -delete` 清除后重提 |
+| 误判"沙箱无 JDK/Maven" | `which java/mvn` 被沙箱 shim 挡 | 查 `/usr/local/opt/` 发现 jdk17 + apache-maven-3.9.16，构建成功（~25s） |
+
+### 已知限制（留 P10）
+
+- ADD 类不自动建主表行；状态机未配置化；无乐观锁（submit 冻结旧值 vs pass 时实际值若被他人改动则不一致）。
+- **`business_id NOT NULL` 导致 ADD 类型暂无法建草稿**（schema 卡死），若以后要支持 ADD 需先把 `business_id` 改可空。
+- `citms_audit_change_detail` 仅在「送审」(列表行内"提交"按钮)后生成；仅"新增申请"只建 DRAFT，不写变更明细（属预期，非缺陷）。
+
+### 结论 / 产出
+
+- **审核引擎跑通**：差异对比 + 主表通过后才写回 + 超时提醒 全链路可用；数据权限/红线守住。
+- **下一步**：P5 招商完整闭环（见下）。
+
+---
+
+## P5 选型（待开工）— 2026-09-09
+
+- **已选型**：用户经 AskUserQuestion 选 **P5 招商完整闭环**（推荐项）。范围：补齐招商 10 组上报表单（按 PRD 分组）+ 业务页"提交审核"按钮（自动带 businessId 建审核单）+ 审核通过后状态流转入库（接 P4 引擎，破"孤岛"）。
+- **现状**：P4 交付评审说明已出（`P4_交付评审说明.md`），**编码暂停、等用户 review 后开工**。
+- **P10（后置）**：`citms_audit_key_field` / `citms_status_transition` 两张配置表 CRUD + 状态机配置化。
+
+---
+
+## 环境现状与迁移交接清单（供新设备操作）— 2026-09-09
+
+> 本文档用于把编码环境整体迁移到新设备；新设备已部署 jar/maven/vue/mysql。数据库统一端口 **3307**。
+
+### 工具链绝对路径（本机实测，新设备按同名安装）
+
+- JDK17：`/usr/local/opt/jdk17/Contents/Home/bin/java`
+- Maven 3.9.16：`/usr/local/opt/apache-maven-3.9.16/bin/mvn`（**须先** `export JAVA_HOME=/usr/local/opt/jdk17/Contents/Home`）
+- MySQL 5.7 客户端：`/usr/local/opt/mysql@5.7/bin/mysql`（库 `ry`，`root/password` @ **3307**）
+- Node：`/Users/chen_mac/.workbuddy/binaries/node/versions/22.22.2-2/bin/npm`
+
+### 启动命令
+
+- 后端：`export JAVA_HOME=/usr/local/opt/jdk17/Contents/Home && cd RuoYi-4.8.3 && /usr/local/opt/apache-maven-3.9.16/bin/mvn clean package -DskipTests && /usr/local/opt/jdk17/Contents/Home/bin/java -jar ruoyi-admin/target/ruoyi-admin.jar --server.port=8080`
+  - **必须显式 `--server.port=8080`**，否则落随机端口被 Electron 占用，前端 vite 代理连不上。
+- 前端：`cd citms-ui && npm install && npm run build`（或 `npm run dev` :5173）。
+
+### 数据库端口结论（重要更正）
+
+- **统一用 3307**（设计值 + 本机现运行值）。**更正旧日志**：P3 审核段所记"3306"为某次临时态（当时以 `-Dspring.datasource.druid.master.url=...3306` 覆盖启动），现已不存在，**新设备一律按 3307**。
+- `application-druid.yml` 中 `master.url` 指向 `3307`。
+
+### 密码
+
+- DB：`root/password`（dev）。
+- 6 演示账号统一 `admin123`；其密码哈希 = `MD5(loginName + password + salt)`（**不可跨用户复用哈希**，详见 P1 教训）。
+
+### 红线与约定（守住）
+
+- 只增表不改若依原生表、不动框架内核；MySQL 5.7 禁用 CTE(`WITH`)/窗口函数(`OVER`)。
+- 成功响应码 **0**（非 200）；MyBatis `mapUnderscoreToCamelCase` 已注释关闭 → 自定义 SQL **必须**显式 `<resultMap>`；Mapper XML 一律放 `src/main/resources/mapper/citms/`。
+- git 用 **SSH**（`git@github.com:kg210532/CITMS_Zhzs_Management.git`，私有库，HTTPS 被代理拦截）；`.gitignore` 已排除 `application-druid.yml`/`uploadPath`/`.workbuddy` 等。
+
+### 迁移步骤速查（详见迁移包内 `迁移说明.md`）
+
+1. 新设备 `git clone` 上述 SSH 地址 → checkout `master`（已含 P4）。
+2. 导入 `ry_migration_*.sql` 到新建 `ry` 库（utf8mb4_general_ci，MySQL 5.7.x）。
+3. 放 `application-druid.yml` 到 `ruoyi-admin/src/main/resources/`（端口/密码对齐新设备）。
+4. 解压 `uploadPath.tar.gz` 到 `~/ruoyi/uploadPath`。
+5. 按"启动命令"起后端 + 前端，按"校验清单"验收。
+
+### 已知坑（踩过）
+
+- `.git/index.lock` 崩溃残留：`find .git -name '*.lock' -delete`。
+- 长驻进程用 `run_in_background` 托管（勿 `nohup &`，沙箱会回收）；Vite 重启后硬刷新浏览器。
+
+### 迁移包内容（2026-09-09 产出）
+
+- `citms_migration_20260909/ry_migration_20260909.sql`：ry 库全量（结构+数据+routines/events），52 表。
+- `citms_migration_20260909/application-druid.yml`：数据库连接配置（**不在 git，必带**）。
+- `citms_migration_20260909/uploadPath.tar.gz`：附件目录（约 264K）。
+- `citms_migration_20260909/迁移说明.md`：新设备导入与校验步骤。
+- 源码**不打包**：新设备 git clone 上述 SSH 地址即可（已含 P4）。
