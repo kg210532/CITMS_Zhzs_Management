@@ -1,117 +1,369 @@
 #!/bin/bash
-# CITMS 一键启动脚本（迁移后专用，Apple Silicon macOS 15.7.7）
+# =============================================================================
+#  CITMS 综合治税系统 · 一键启动脚本
+#  适用环境：Apple Silicon macOS 15.x（迁移后环境）
+# -----------------------------------------------------------------------------
+#  用法：
+#     bash start-all.sh                 # 启动 后端(8081) + 前端(5173)
+#     bash start-all.sh --backend       # 只启动后端
+#     bash start-all.sh --frontend      # 只启动前端
+#     bash start-all.sh --status        # 只看运行状态，不做任何启停
+#     bash start-all.sh --rebuild       # 启动前先重新编译后端 jar（mvn package）
+#     bash start-all.sh --no-captcha    # 关闭登录验证码（仅供自动化测试，勿用于演示）
+#     bash start-all.sh -h              # 显示本帮助
 #
-# 启动顺序：检查 Docker MySQL(3307) 连通性 → 启动后端(8081) → 启动前端(5173)
+#  停止：bash stop-all.sh
+# -----------------------------------------------------------------------------
+#  环境依赖（均为本机实际路径，无需额外安装）：
+#     JDK 17      ~/.sdkman/candidates/java/current           （Temurin 17.0.20.1）
+#     Maven 3.9   ~/.sdkman/candidates/maven/current/bin/mvn  （仅 --rebuild 时用）
+#     Node 22     /Users/macbook/.workbuddy/binaries/node/versions/22.22.2-3/bin
+#     MySQL 5.7   Docker 容器 citms-mysql → 127.0.0.1:3307    （库 ry / root:password）
+#     后端端口    8081  来源：RuoYi-4.8.3/ruoyi-admin/src/main/resources/config/application.properties
+#     前端端口    5173  Vite dev，/dev-api 代理到 127.0.0.1:8081（同源规避跨域）
 #
-# 环境说明：
-#   - JDK：SDKMAN 管理的 Temurin 17.0.20.1（路径 ~/.sdkman/candidates/java/current）
-#   - MySQL：由 Docker 容器 citms-mysql 提供（端口 3307 / 库 ry / root:password），
-#            本脚本不自行启动 MySQL，仅做 3307 连通性检查；若不通会提示如何拉起容器。
-#   - 后端端口：8081（8080 有意空出，不占用）
-#   - 前端端口：5173（Vite dev server，代理 /dev-api -> 127.0.0.1:8081，同源规避跨域）
-#   - 验证码已修复（jhlabs 滤镜 + 输出改为 png），保持完整校验。
-set -e
+#  特性：
+#     · 幂等——端口已在监听时自动跳过，不会重复拉起导致端口冲突
+#     · 预检——JDK / jar / MySQL 容器逐项校验，缺失时给出可直接复制的修复命令
+#     · 就绪等待——轮询 HTTP 直到服务真正可用；失败自动打印日志末尾便于定位
+#     · 日志轮转——单文件超过 20MB 自动归档为 .1，避免无限膨胀
+# =============================================================================
 
-BASE=/Users/macbook/WorkBuddy/2026-08-27-10-52-31
+# ---------- 路径与端口（如需迁移目录/改端口，只改这一段即可） ----------
+BASE="$(cd "$(dirname "$0")" && pwd)"
 
-# 1) JDK（SDKMAN 管理的 Temurin 17）
-export JAVA_HOME="$HOME/.sdkman/candidates/java/current"
-if [ ! -x "$JAVA_HOME/bin/java" ]; then
-  echo "✗ 未找到 SDKMAN JDK：$JAVA_HOME" >&2
-  echo "  请先执行：sdk install java 17.0.20.1-tem" >&2
-  exit 1
-fi
-export PATH="$JAVA_HOME/bin:$PATH"
-
-# 2) Node（前端 Vite 用；优先本机托管版本，缺失则不强制）
+JAVA_HOME_SDK="$HOME/.sdkman/candidates/java/current"
+JAVA_BIN="$JAVA_HOME_SDK/bin/java"
+MVN_BIN="$HOME/.sdkman/candidates/maven/current/bin/mvn"
 NODE_BIN="/Users/macbook/.workbuddy/binaries/node/versions/22.22.2-3/bin"
-if [ -d "$NODE_BIN" ]; then
-  export PATH="$NODE_BIN:$PATH"
-fi
 
-# 后端 jar 与日志
+BACKEND_PORT=8081
+FRONTEND_PORT=5173
+DB_CONTAINER="citms-mysql"
+DB_PORT=3307
+
 JAR="$BASE/RuoYi-4.8.3/ruoyi-admin/target/ruoyi-admin.jar"
-BACKEND_LOG="$BASE/backend_8081.log"
 FRONTEND_DIR="$BASE/citms-ui"
+BACKEND_LOG="$BASE/backend_8081.log"
 FRONTEND_LOG="$BASE/frontend_5173.log"
 BACKEND_PIDFILE="$BASE/backend_8081.pid"
 FRONTEND_PIDFILE="$BASE/frontend_5173.pid"
 
-if [ ! -f "$JAR" ]; then
-  echo "✗ 未找到后端 jar：$JAR" >&2
-  echo "  请先编译：cd $BASE/RuoYi-4.8.3 && mvn clean package -DskipTests" >&2
-  exit 1
-fi
+LOG_MAX_BYTES=$((20 * 1024 * 1024))   # 单日志超过 20MB 归档
+WAIT_BACKEND=90                       # 后端就绪等待上限（秒）
+WAIT_FRONTEND=60                      # 前端就绪等待上限（秒）
 
-# 3) 检查 MySQL（Docker citms-mysql，端口 3307）连通性
-echo ">>> 检查 MySQL(3307) 连通性..."
-if ! (exec 3<>/dev/tcp/127.0.0.1/3307) 2>/dev/null; then
-  echo "✗ 无法连接 127.0.0.1:3307" >&2
-  echo "  请确认 Docker 容器 citms-mysql 已启动：docker start citms-mysql" >&2
-  exit 1
-fi
-exec 3<&- 3>&-
-echo "    MySQL(3307) 可达 ✅"
-
-# 4) 启动 若依后端（端口 8081）
-echo ">>> 启动 CITMS 后端（端口 8081）..."
-nohup "$JAVA_HOME/bin/java" -jar "$JAR" --server.port=8081 >>"$BACKEND_LOG" 2>&1 &
-BACKEND_PID=$!
-echo "     后端 PID=$BACKEND_PID"
-echo "$BACKEND_PID" > "$BACKEND_PIDFILE"
-
-# 5) 等待后端就绪
-BACKEND_OK=0
-for i in $(seq 1 45); do
-  code=$(curl --noproxy '*' -s -o /dev/null -w "%{http_code}" --max-time 2 http://localhost:8081/ 2>/dev/null)
-  if [ -n "$code" ] && [ "$code" != "000" ]; then
-    echo "     后端已就绪（HTTP $code），约 $((i*2))s"
-    BACKEND_OK=1
-    break
-  fi
-  sleep 2
-done
-if [ "$BACKEND_OK" -eq 0 ]; then
-  echo "⚠ 后端未在预期时间内就绪，请检查 $BACKEND_LOG；仍将尝试启动前端。"
-fi
-
-# 6) 启动 前端（Vite dev，端口 5173）
-if [ ! -d "$FRONTEND_DIR" ]; then
-  echo "⚠ 未找到前端目录：$FRONTEND_DIR，跳过前端启动。"
+# ---------- 输出着色（非终端自动降级为纯文本） ----------
+if [ -t 1 ]; then
+  C_R=$'\033[31m'; C_G=$'\033[32m'; C_Y=$'\033[33m'; C_B=$'\033[36m'; C_D=$'\033[2m'; C_0=$'\033[0m'
 else
-  echo ">>> 启动 CITMS 前端（Vite dev，端口 5173）..."
-  if [ ! -d "$FRONTEND_DIR/node_modules" ]; then
-    echo "     未检测到 node_modules，先执行 npm install（可能需要联网）..."
-    ( cd "$FRONTEND_DIR" && npm install ) >>"$FRONTEND_LOG" 2>&1 || echo "     npm install 失败，尝试直接 dev..."
-  fi
-  cd "$FRONTEND_DIR"
-  nohup npm run dev >"$FRONTEND_LOG" 2>&1 &
-  FRONTEND_PID=$!
-  echo "     前端 PID=$FRONTEND_PID"
-  echo "$FRONTEND_PID" > "$FRONTEND_PIDFILE"
-  cd "$BASE"
+  C_R=''; C_G=''; C_Y=''; C_B=''; C_D=''; C_0=''
+fi
+say()  { printf '%s\n' "$*"; }
+step() { printf '\n%s>>> %s%s\n' "$C_B" "$*" "$C_0"; }
+ok()   { printf '    %s✓%s %s\n' "$C_G" "$C_0" "$*"; }
+warn() { printf '    %s!%s %s\n' "$C_Y" "$C_0" "$*"; }
+err()  { printf '    %s✗%s %s\n' "$C_R" "$C_0" "$*" >&2; }
+dim()  { printf '      %s%s%s\n' "$C_D" "$*" "$C_0"; }
 
-  # 7) 等待前端就绪
-  FRONTEND_OK=0
-  for i in $(seq 1 40); do
-    code=$(curl --noproxy '*' -s -o /dev/null -w "%{http_code}" --max-time 2 http://localhost:5173/ 2>/dev/null)
+# ---------- 基础工具函数 ----------
+port_pids()    { lsof -tiTCP:"$1" -sTCP:LISTEN -P -n 2>/dev/null; }
+is_listening() { lsof -iTCP:"$1" -sTCP:LISTEN -P -n >/dev/null 2>&1; }
+tcp_reachable(){ (exec 3<>/dev/tcp/127.0.0.1/"$1") 2>/dev/null; }
+
+# HTTP 就绪等待：任何非 000 的响应码即视为服务已起来（RuoYi 根路径可能 302/404）
+# 成功时把响应码写入全局 HTTP_CODE，供调用方输出
+wait_http() {
+  local url="$1" limit="${2:-60}" i=0 code dots=0
+  HTTP_CODE=""
+  while [ "$i" -lt "$limit" ]; do
+    code=$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' --max-time 2 "$url" 2>/dev/null)
     if [ -n "$code" ] && [ "$code" != "000" ]; then
-      echo "     前端已就绪（HTTP $code），约 $((i*2))s"
-      FRONTEND_OK=1
-      break
+      [ "$dots" = "1" ] && printf '\n'
+      HTTP_CODE="$code"
+      return 0
     fi
-    sleep 2
+    sleep 1
+    i=$((i + 1))
+    if [ $((i % 5)) -eq 0 ]; then
+      printf '.'
+      dots=1
+    fi
   done
-  if [ "$FRONTEND_OK" -eq 0 ]; then
-    echo "⚠ 前端未在预期时间内就绪，请检查 $FRONTEND_LOG"
+  [ "$dots" = "1" ] && printf '\n'
+  return 1
+}
+
+# 等待端口释放
+wait_port_free() {
+  local port="$1" limit="${2:-15}" i=0
+  while [ "$i" -lt "$limit" ]; do
+    is_listening "$port" || return 0
+    sleep 1
+    i=$((i + 1))
+  done
+  return 1
+}
+
+rotate_log() {
+  local f="$1" sz
+  [ -f "$f" ] || return 0
+  sz=$(wc -c < "$f" 2>/dev/null | tr -d ' ')
+  [ -n "$sz" ] || return 0
+  if [ "$sz" -gt "$LOG_MAX_BYTES" ]; then
+    mv -f "$f" "$f.1"
+    warn "日志已轮转：$(basename "$f") → $(basename "$f").1（原 $((sz / 1024 / 1024))MB）"
+  fi
+}
+
+usage() {
+  sed -n '/用法：/,/^# -\{5,\}/p' "$0" | sed 's/^# \{0,1\}//' | sed '$d'
+}
+
+# ---------- 参数解析 ----------
+ONLY_BACKEND=0; ONLY_FRONTEND=0; CAPTCHA_OFF=0; REBUILD=0; STATUS_ONLY=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --backend)     ONLY_BACKEND=1 ;;
+    --frontend)    ONLY_FRONTEND=1 ;;
+    --no-captcha)  CAPTCHA_OFF=1 ;;
+    --rebuild)     REBUILD=1 ;;
+    -s|--status)   STATUS_ONLY=1 ;;
+    -h|--help)     usage; exit 0 ;;
+    *)             err "未知参数：$1"; say ""; usage; exit 1 ;;
+  esac
+  shift
+done
+
+if [ "$ONLY_BACKEND" = "1" ] && [ "$ONLY_FRONTEND" = "1" ]; then
+  DO_BACKEND=1; DO_FRONTEND=1
+elif [ "$ONLY_BACKEND" = "1" ]; then
+  DO_BACKEND=1; DO_FRONTEND=0
+elif [ "$ONLY_FRONTEND" = "1" ]; then
+  DO_BACKEND=0; DO_FRONTEND=1
+else
+  DO_BACKEND=1; DO_FRONTEND=1
+fi
+
+# ---------- 状态查询模式 ----------
+print_status() {
+  step "CITMS 运行状态"
+  if command -v docker >/dev/null 2>&1 && [ "$(docker inspect -f '{{.State.Running}}' "$DB_CONTAINER" 2>/dev/null)" = "true" ]; then
+    ok "数据库    容器 $DB_CONTAINER 运行中（127.0.0.1:${DB_PORT}）"
+  elif tcp_reachable "$DB_PORT"; then
+    ok "数据库    127.0.0.1:$DB_PORT 可达（非 Docker 托管）"
+  else
+    warn "数据库    容器 $DB_CONTAINER 未运行，且 $DB_PORT 不可达"
+  fi
+  if is_listening "$BACKEND_PORT"; then
+    ok "后端      $BACKEND_PORT 监听中（PID=$(port_pids "$BACKEND_PORT" | tr '\n' ' ')）"
+  else
+    warn "后端      $BACKEND_PORT 未运行"
+  fi
+  if is_listening "$FRONTEND_PORT"; then
+    ok "前端      $FRONTEND_PORT 监听中（PID=$(port_pids "$FRONTEND_PORT" | tr '\n' ' ')）"
+  else
+    warn "前端      $FRONTEND_PORT 未运行"
+  fi
+  say ""
+}
+
+if [ "$STATUS_ONLY" = "1" ]; then
+  print_status
+  exit 0
+fi
+
+say "${C_B}CITMS 启动脚本${C_0}  ${C_D}$(date '+%Y-%m-%d %H:%M:%S')${C_0}"
+say "${C_D}项目目录 $BASE${C_0}"
+
+# =============================================================================
+# 0) 预检：JDK / jar / Node
+# =============================================================================
+step "预检运行依赖"
+
+if [ ! -x "$JAVA_BIN" ]; then
+  err "未找到 JDK 17：$JAVA_BIN"
+  dim "修复：sdk install java 17.0.20.1-tem   （或检查 ~/.sdkman/candidates/java/current 软链）"
+  exit 1
+fi
+JDK_VER=$("$JAVA_BIN" -version 2>&1 | head -1 | tr -d '"' | sed 's/.*version[ ]*//; s/[ ].*//')
+ok "JDK       ${JDK_VER}  (${JAVA_HOME_SDK})"
+
+if [ "$REBUILD" = "1" ]; then
+  step "重新编译后端（mvn clean package -DskipTests）"
+  if [ ! -x "$MVN_BIN" ]; then
+    err "未找到 Maven：$MVN_BIN"
+    dim "修复：sdk install maven"
+    exit 1
+  fi
+  export JAVA_HOME="$JAVA_HOME_SDK"
+  dim "首次尝试离线编译（-o）..."
+  if ( cd "$BASE/RuoYi-4.8.3" && "$MVN_BIN" -o clean package -DskipTests -q ); then
+    ok "离线编译成功"
+  else
+    warn "离线编译失败，回退为联网编译..."
+    if ( cd "$BASE/RuoYi-4.8.3" && "$MVN_BIN" clean package -DskipTests -q ); then
+      ok "联网编译成功"
+    else
+      err "编译失败，请检查上面的 Maven 输出"
+      exit 1
+    fi
   fi
 fi
 
-echo ""
-echo "完成！"
-echo "  前端：http://localhost:5173 （账号 admin / admin123，API 经 /dev-api 代理到 8081）"
-echo "  后端：http://localhost:8081"
-echo "日志："
-echo "  后端 $BACKEND_LOG"
-echo "  前端 $FRONTEND_LOG"
-echo "停止：bash $BASE/stop-all.sh"
+if [ "$DO_BACKEND" = "1" ] && [ ! -f "$JAR" ]; then
+  err "未找到后端 jar：$JAR"
+  dim "修复：bash start-all.sh --rebuild"
+  exit 1
+fi
+
+if [ "$DO_FRONTEND" = "1" ]; then
+  if [ -d "$NODE_BIN" ]; then
+    export PATH="$NODE_BIN:$PATH"
+  fi
+  if ! command -v node >/dev/null 2>&1; then
+    err "未找到 node（期望路径：${NODE_BIN}）"
+    exit 1
+  fi
+  ok "Node      $(node -v)  (npm $(npm -v 2>/dev/null))"
+fi
+
+# =============================================================================
+# 1) 数据库：Docker 容器 citms-mysql → 127.0.0.1:3307
+# =============================================================================
+step "检查数据库（容器 $DB_CONTAINER → 127.0.0.1:${DB_PORT}）"
+
+DOCKER_BIN="$(command -v docker 2>/dev/null || echo /Users/macbook/.docker/bin/docker)"
+if [ ! -x "$DOCKER_BIN" ]; then
+  warn "未找到 docker 命令，跳过容器状态检查，仅校验端口连通性"
+else
+  DB_STATE="$("$DOCKER_BIN" inspect -f '{{.State.Running}}' "$DB_CONTAINER" 2>/dev/null)"
+  if [ "$DB_STATE" = "true" ]; then
+    ok "容器 $DB_CONTAINER 运行中"
+  elif [ -n "$DB_STATE" ]; then
+    warn "容器 $DB_CONTAINER 已停止，正在拉起..."
+    if "$DOCKER_BIN" start "$DB_CONTAINER" >/dev/null 2>&1; then
+      ok "容器已启动"
+    else
+      err "容器启动失败，请手动执行：docker start $DB_CONTAINER"
+      exit 1
+    fi
+  else
+    err "未找到容器 $DB_CONTAINER"
+    dim "修复：docker start $DB_CONTAINER   （容器不存在则需先按迁移文档导入）"
+    exit 1
+  fi
+fi
+
+i=0
+while [ "$i" -lt 30 ]; do
+  tcp_reachable "$DB_PORT" && break
+  sleep 1
+  i=$((i + 1))
+done
+if tcp_reachable "$DB_PORT"; then
+  ok "MySQL 端口 $DB_PORT 可达"
+else
+  err "无法连接 127.0.0.1:${DB_PORT}（等待 30s 超时）"
+  exit 1
+fi
+
+# =============================================================================
+# 2) 后端：RuoYi jar，端口 8081
+# =============================================================================
+if [ "$DO_BACKEND" = "1" ]; then
+  step "启动后端（端口 ${BACKEND_PORT}）"
+
+  if is_listening "$BACKEND_PORT"; then
+    warn "端口 $BACKEND_PORT 已在监听（PID=$(port_pids "$BACKEND_PORT" | tr '\n' ' ')），跳过启动"
+    dim "如需重启：bash stop-all.sh --backend && bash start-all.sh --backend"
+  else
+    rotate_log "$BACKEND_LOG"
+
+    EXTRA_ARGS=""
+    if [ "$CAPTCHA_OFF" = "1" ]; then
+      EXTRA_ARGS="--shiro.user.captchaEnabled=false"
+    fi
+
+    nohup "$JAVA_BIN" -jar "$JAR" --server.port="$BACKEND_PORT" $EXTRA_ARGS >>"$BACKEND_LOG" 2>&1 &
+    BPID=$!
+    echo "$BPID" > "$BACKEND_PIDFILE"
+    ok "进程已拉起（PID=${BPID}），等待就绪（上限 ${WAIT_BACKEND}s）"
+
+    START_AT=$SECONDS
+    if wait_http "http://localhost:$BACKEND_PORT/" "$WAIT_BACKEND"; then
+      ok "后端就绪  http://localhost:$BACKEND_PORT/  （HTTP ${HTTP_CODE}，耗时 $((SECONDS - START_AT))s）"
+    else
+      say ""
+      err "后端在 ${WAIT_BACKEND}s 内未就绪，日志末尾 30 行："
+      tail -30 "$BACKEND_LOG" | sed 's/^/      /'
+      dim "完整日志：$BACKEND_LOG"
+      exit 1
+    fi
+  fi
+fi
+
+# =============================================================================
+# 3) 前端：Vite dev，端口 5173
+# =============================================================================
+if [ "$DO_FRONTEND" = "1" ]; then
+  step "启动前端（Vite dev · 端口 ${FRONTEND_PORT}）"
+
+  if [ ! -d "$FRONTEND_DIR" ]; then
+    warn "未找到前端目录：${FRONTEND_DIR}，跳过"
+  elif is_listening "$FRONTEND_PORT"; then
+    warn "端口 $FRONTEND_PORT 已在监听（PID=$(port_pids "$FRONTEND_PORT" | tr '\n' ' ')），跳过启动"
+    dim "如需重启：bash stop-all.sh --frontend && bash start-all.sh --frontend"
+  else
+    if [ ! -d "$FRONTEND_DIR/node_modules" ]; then
+      warn "缺少 node_modules，执行 npm install（需联网，可能较慢）..."
+      if ( cd "$FRONTEND_DIR" && npm install --no-audit --no-fund ) >>"$FRONTEND_LOG" 2>&1; then
+        ok "依赖安装完成"
+      else
+        err "npm install 失败，详见 $FRONTEND_LOG"
+        exit 1
+      fi
+    fi
+
+    rotate_log "$FRONTEND_LOG"
+    cd "$FRONTEND_DIR"
+    nohup npm run dev >>"$FRONTEND_LOG" 2>&1 &
+    FPID=$!
+    echo "$FPID" > "$FRONTEND_PIDFILE"
+    cd "$BASE"
+    ok "进程已拉起（PID=${FPID}），等待就绪（上限 ${WAIT_FRONTEND}s）"
+
+    START_AT=$SECONDS
+    if wait_http "http://localhost:$FRONTEND_PORT/" "$WAIT_FRONTEND"; then
+      ok "前端就绪  http://localhost:$FRONTEND_PORT/  （HTTP ${HTTP_CODE}，耗时 $((SECONDS - START_AT))s）"
+    else
+      say ""
+      err "前端在 ${WAIT_FRONTEND}s 内未就绪，日志末尾 30 行："
+      tail -30 "$FRONTEND_LOG" | sed 's/^/      /'
+      dim "完整日志：$FRONTEND_LOG"
+      exit 1
+    fi
+  fi
+fi
+
+# =============================================================================
+# 4) 汇总
+# =============================================================================
+say ""
+say "${C_G}✅ 启动流程完成${C_0}"
+say ""
+if is_listening "$FRONTEND_PORT"; then
+  say "  前端入口   ${C_B}http://localhost:$FRONTEND_PORT${C_0}   （账号 admin / admin123）"
+fi
+if is_listening "$BACKEND_PORT"; then
+  say "  后端服务   http://localhost:$BACKEND_PORT"
+fi
+say "  数据库     127.0.0.1:$DB_PORT  （容器 $DB_CONTAINER / 库 ry）"
+if [ "$CAPTCHA_OFF" = "1" ]; then
+  say "  ${C_Y}注意：登录验证码已关闭（--no-captcha），仅供自动化测试，勿用于交付演示${C_0}"
+fi
+say ""
+say "  日志     后端 $BACKEND_LOG"
+say "           前端 $FRONTEND_LOG"
+say "  停止     bash $BASE/stop-all.sh"
+say "  状态     bash $BASE/start-all.sh --status"
