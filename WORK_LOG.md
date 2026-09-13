@@ -21,6 +21,7 @@
 | P5 | 2026-09-10 | 招商完整闭环（T1字段/T2附件/T3提交审核/T4状态回流） | ✅ 已完成 |
 | P5-修复 | 2026-09-13 | 招商闭环对齐 P3/P4 基线（R-00~R-16 第 0~3 批修复 + 全量回归） | ✅ 已完成 |
 | P5-修复·收尾 | 2026-09-13 | 关闭遗留项（R-11 鉴权下载 / R-12 权限泛化 / 乐观锁铺齐 4 业务表） | ✅ 已完成 |
+| P5-修复·推送 | 2026-09-13 | 分支推送远端（SSH 凭据重建 + `feature/p5-invest-loop` 上线） | ✅ 已完成 |
 
 ---
 
@@ -623,3 +624,54 @@
 - **新增文件**：`sql/p5_04_attachment_permissions.sql`、`sql/p5_05_version_optimistic_lock.sql`、`e2e_p5fix_test.py`。
 - **版本留痕**：分支 `feature/p5-invest-loop`（**未合并 master**，按指示）。
 - **下一步（本轮不做）**：分支合入 `master`；进入 P6 数据统计模块；`e2e_p5_invest_closure_test.py` 与 `P5_修复完成报告.md` 仍为缺项（P5 闭环已由 P4 专项 + `e2e_p5fix_test.py` 覆盖）。
+
+---
+
+## P5-修复 · 推送 阶段 · 远程分支上线与 SSH 凭据重建
+
+> 时间：2026-09-13 ｜ 阶段性质：交付留痕（**无代码变更**）
+> 分支：`feature/p5-invest-loop` → `origin` ｜ 远端：`git@github.com:kg210532/CITMS_Zhzs_Management.git`
+
+### 一、完成事项
+
+#### 1. SSH 凭据重建（环境迁移导致凭据丢失）
+
+环境迁移后原 `~/.ssh/id_ed25519` 随旧家目录（`/Users/chen_mac`）一并丢失，本机亦无 `gh` CLI、无 credential helper，首次 `git push` 以 `Permission denied (publickey)` 失败。处置链路：
+
+| 步骤 | 动作 | 结果 |
+|------|------|------|
+| ① 主机密钥校验 | `ssh-keyscan` 取 GitHub 公钥并对官方公布指纹 | `SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU` —— **一致**，方写入 `known_hosts` |
+| ② 密钥生成 | 按 P0 约定重建：`ssh-keygen -t ed25519 -N ""` | 指纹 `SHA256:4RdHPNToa/h/AgQgOxrCs5uL0/NG7GPdMmlIfF5RBUE` |
+| ③ 公钥登记 | 公钥由账号持有人手动登记至 GitHub（Settings → SSH and GPG keys） | 私钥全程不出本机 |
+| ④ 认证验证 | `ssh -T git@github.com` | `Hi kg210532! You've successfully authenticated` |
+| ⑤ 分支推送 | `git push -u origin feature/p5-invest-loop` | `* [new branch]`，远端跟踪关系建立 |
+
+#### 2. 本地与远端一致性核对
+
+| 项 | 值 |
+|----|----|
+| 本地 `HEAD` | `67aba3a` |
+| 远端 `origin/feature/p5-invest-loop` | `67aba3a` |
+| 待推送提交数 | `0` |
+| 远端 `master`（未动） | `4c366f4` |
+
+### 二、推送内容（3 个提交）
+
+| 提交 | 说明 |
+|------|------|
+| `f02842d` | P5 招商完整闭环（T1 字段 / T2 附件 / T3 提交审核 / T4 状态回流） |
+| `c97e0c8` | R-00~R-16 第 0~3 批修复（招商闭环对齐 P3/P4 基线）+ 全量回归 |
+| `67aba3a` | 关闭遗留项：R-11 鉴权下载 / R-12 权限泛化 / 乐观锁铺齐 4 业务表 |
+
+### 三、遇到的问题与解决方案
+
+- **推送被 SSH 凭据阻塞**：根因是环境迁移未携带 `~/.ssh`，属凭据缺失而非仓库或权限配置问题。处置原则为**先校验主机密钥指纹再信任**，未使用 `StrictHostKeyChecking=no` 盲连，以规避中间人风险。
+- **GitHub 连接器无法替代 SSH 通道**：连接器认证身份确为账号本人（`kg210532`），但其能力集不含 SSH Key 管理，且 token 不含私有仓库读权限（访问该私有库返回 404），故推送只能走 SSH 公钥通道。
+- **安全处置**：`citms_migration_20260909/`（含 257KB 全量数据导出与明文数据库密码的 `application-druid.yml`）已由 `.gitignore` 排除，未随本次推送进入远端。
+
+### 四、结论与产出
+
+- **远端分支上线**：`feature/p5-invest-loop` 已推送至 `origin`，含 P5 全链路（闭环 + 两轮修复）共 3 个提交，本地与远端 `HEAD` 一致。
+- **提交范围**：本轮无新增代码变更，仅为交付留痕；推送前后工作区均为 clean。
+- **未执行（按指示）**：**未合并 `master`**；**未启动 P6 编码任务**。
+- **下一步**：待验收后创建 PR 合入 `master`（GitHub 已返回 PR 入口 `.../pull/new/feature/p5-invest-loop`）；或进入 P6 数据统计模块。
