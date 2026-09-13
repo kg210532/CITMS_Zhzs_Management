@@ -747,48 +747,27 @@
 
 ### 一、完成事项
 
-- 删除根目录旧脚本 `start-citms-8081.sh`（职责已由 `start-all.sh --backend` 覆盖）。
-- 提交 `cc86aca` 并推送至 `feature/p5-invest-loop`（本地 = 远端）。
-- 准备创建 PR `feature/p5-invest-loop → master`（PR 描述已拟好，含 17 项修复摘要 + 验证结果）。
+- 删除根目录旧脚本 `start-citms-8081.sh`（职责已由 `start-all.sh --backend` 覆盖），提交 `cc86aca`。
+- 打通 PR 通道：安装 `gh` CLI（v2.100.0，`/opt/homebrew/bin/gh`）并完成登录。
+- **创建 PR #1**：`feature/p5-invest-loop → master`，状态 OPEN / MERGEABLE / CLEAN，
+  62 文件 `+4928 / -166`，含 9 个提交。
+  - 链接：https://github.com/kg210532/CITMS_Zhzs_Management/pull/1
+- **按既定口径只建不合**：PR 保持待评审状态，未执行 Merge；未启动 P6。
 
 ### 二、遇到的问题与解决方案
 
 | 问题 | 现象 | 解决 |
 |------|------|------|
-| GitHub MCP 工具 `create_pull_request` 报 `parameter owner is not of type string` | owner/repo 标记为 `x-mcp-header`，DeferExecuteTool 校验器要求 string 但工具期望 header 对象 | 多次尝试不同传参格式均失败（MCP 工具校验层 bug） |
-| `gh` CLI 未安装 | `command not found: gh` | 无法用 CLI 创建 PR |
-| 无 GitHub token | 环境变量 / keychain 均无 token | 无法用 REST API 直接创建 PR |
-
-**结论**：PR 创建需用户手动操作（GitHub Web UI）或安装 `gh` CLI / 提供 token。分支已推送就绪，PR 描述已备好。
-
-### 三、结论与产出
-
-- 旧脚本已清理，分支已推送至远端 `feature/p5-invest-loop`（HEAD `cc86aca`）。
-- PR 待创建：`feature/p5-invest-loop → master`，标题「P5 招商闭环修复 + P3/P4 对齐」，描述含完整修复清单与验证结果。
-- 用户可在 GitHub Web UI 手动创建 PR，或安装 `gh` CLI 后由阿千代劳。
-
----
-
-## 2026-09-13 · P5 收尾二：清理旧脚本 + 创建 PR 合入 master
-
-### 一、完成事项
-
-- 删除根目录旧脚本 `start-citms-8081.sh`（职责已由 `start-all.sh --backend` 覆盖）。
-- 提交 `cc86aca` 并推送至 `feature/p5-invest-loop`（本地 = 远端）。
-- 准备创建 PR `feature/p5-invest-loop → master`（PR 描述已拟好，含 17 项修复摘要 + 验证结果）。
-
-### 二、遇到的问题与解决方案
-
-| 问题 | 现象 | 解决 |
-|------|------|------|
-| GitHub MCP 工具 `create_pull_request` 报 `parameter owner is not of type string` | owner/repo 标记为 `x-mcp-header`，DeferExecuteTool 校验器要求 string 但工具期望 header 对象 | 多次尝试不同传参格式均失败（MCP 工具校验层 bug） |
-| `gh` CLI 未安装 | `command not found: gh` | 无法用 CLI 创建 PR |
-| 无 GitHub token | 环境变量 / keychain 均无 token | 无法用 REST API 直接创建 PR |
-
-**结论**：PR 创建需用户手动操作（GitHub Web UI）或安装 `gh` CLI / 提供 token。分支已推送就绪，PR 描述已备好。
+| GitHub MCP 工具无法建 PR | `create_pull_request` 的 owner/repo 标记为 `x-mcp-header`，经 DeferExecuteTool 调用报 `parameter owner is not of type string`；多轮传参格式尝试均无效 | 判定该通道不可用，改用 `gh` CLI |
+| `gh` CLI 未安装 | `command not found: gh` | `brew install gh`（v2.100.0） |
+| `gh auth login` 走不完 | 浏览器授权流程结束后 `~/.config/gh/` 仍不存在，`gh auth status` 报未登录。排查：`api.github.com` 直连与走代理（`127.0.0.1:58559`）均返回 200，网络非阻断因素 | 改走非交互通道 `gh auth login --with-token` |
+| token scope 不足 | 首个 token 仅勾 `repo`，登录报 `missing required scope 'read:org'` | 在 token 设置页补勾 `read:org` 后 Update token（classic PAT 改 scope **不改变 token 字符串**，无需换值） |
+| WORK_LOG 章节重复 | `67e0319` 与 `26cde97` 追加了同一「P5 收尾二」章节，正文出现两遍 | 合并去重，保留一份并改写为实际结果 |
 
 ### 三、结论与产出
 
-- 旧脚本已清理，分支已推送至远端 `feature/p5-invest-loop`（HEAD `cc86aca`）。
-- PR 待创建：`feature/p5-invest-loop → master`，标题「P5 招商闭环修复 + P3/P4 对齐」，描述含完整修复清单与验证结果。
-- 用户可在 GitHub Web UI 手动创建 PR，或安装 `gh` CLI 后由阿千代劳。
+- 旧脚本已清理；PR #1 已创建（OPEN / MERGEABLE / CLEAN），分支 `feature/p5-invest-loop` 与远端同步。
+- `gh` 凭据落于 `~/.config/gh/hosts.yml`，后续 PR / Issue / Release 操作可直接复用。
+- PR 描述已含完整修复清单（R-00~R-16 + 收尾项）、关键设计决策、验证结果与**需按序执行的 SQL 变更表**。
+- **遗留提醒**：当前 token scopes 为 `'admin:org', 'repo'`——`admin:org` 属超出所需的组织管理权限，
+  建议收窄为仅 `read:org`（编辑 token、取消 `admin:org` 块其余勾选）。
