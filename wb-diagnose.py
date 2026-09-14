@@ -28,6 +28,14 @@ from collections import Counter, defaultdict
 
 WB = os.path.expanduser("~/.workbuddy")
 DEFAULT_PREFILL_TPS = 90.2  # M1 Max 64G / Qwen3.8-27B Q6_K / llama.cpp b10865 实测
+# 应用内置 skills（旧版漏统计 —— 它同样进固定前缀）
+# ⚠️ 根取整个 workbuddy-builtin 树（55 个 SKILL.md），不是它的 skills/ 子目录（仅 29 个）
+APP_BUILTIN_SKILLS = (
+    "/Applications/WorkBuddy.app/Contents/Resources/app.asar.unpacked"
+    "/resources/plugins/workbuddy-builtin"
+)
+# 工作区 memory/MEMORY.md 的注入上限（超出即被静默截断，尾部规则丢失）
+MEM_LIMIT = 3000
 
 
 # ---------------------------------------------------------------- 工具
@@ -46,6 +54,35 @@ def is_local_model(name):
 def short(name, n=30):
     b = os.path.basename(str(name))
     return b[: n - 1] + "…" if len(b) > n else b
+
+
+def parse_description(txt):
+    """取 SKILL.md frontmatter 里 description 的**全文**。
+
+    ⚠️ 旧版只取 `description:` 所在行的单行值 → 对 `description: |` / `description: >`
+    这类 YAML 块标量只统计到第一行，严重低估（实测低估约 35%）。此处按 YAML 块标量
+    的缩进规则收集后续行，并折叠为单行返回。
+    """
+    if not txt.startswith("---"):
+        return ""
+    fm = txt[3:].split("\n---", 1)[0]
+    lines = fm.splitlines()
+    for i, ln in enumerate(lines):
+        s = ln.strip()
+        if not s.startswith("description:"):
+            continue
+        val = s[len("description:"):].strip()
+        if val[:1] in ("|", ">"):          # 块标量：内容在后续缩进行
+            block = []
+            for nxt in lines[i + 1:]:
+                if not nxt.strip():
+                    continue
+                if not nxt.startswith((" ", "\t")):   # 回到同级键 → 块结束
+                    break
+                block.append(nxt.strip())
+            return " ".join(block)
+        return val
+    return ""
 
 
 # ---------------------------------------------------------------- 1. traces
@@ -147,6 +184,7 @@ def report_fixed_cost():
     roots = [
         (f"{WB}/skills", "用户级 ~/.workbuddy/skills/"),
         (f"{WB}/plugins/cache", "已装插件（cache）"),
+        (APP_BUILTIN_SKILLS, "应用内置 skills"),
     ]
     for root, label in roots:
         n = ch = 0
@@ -155,13 +193,7 @@ def report_fixed_cost():
                 txt = open(f, encoding="utf-8", errors="replace").read()
             except Exception:
                 continue
-            d = ""
-            if txt.startswith("---"):
-                fm = txt[3:].split("\n---", 1)[0]
-                for ln in fm.splitlines():
-                    if ln.strip().startswith("description:"):
-                        d = ln.split(":", 1)[1].strip()
-                        break
+            d = parse_description(txt)
             n += 1
             ch += len(d)
         groups[label] = (n, ch)
@@ -279,6 +311,52 @@ def report_config():
         print(f"\n(sqlite 读取失败: {e})")
 
 
+# ---------------------------------------------------------------- 6. 本项目记忆
+def report_project_memory():
+    """本项目（工作区）自身的固定成本 —— 只有 MEMORY.md 会被自动注入。
+
+    这是"本项目"唯一能自己砍的一块钱：工具定义的 skill/插件是全局的，
+    而 memory/MEMORY.md 属于本项目，每会话都随前缀注入一次。
+    """
+    hr("六、本项目记忆开销（唯一由本项目贡献的每会话固定成本）")
+    mdir = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".workbuddy", "memory")
+    if not os.path.isdir(mdir):
+        print(f"(未找到 {mdir})")
+        return
+    mem = os.path.join(mdir, "MEMORY.md")
+
+    def nchars(p):
+        try:
+            return len(open(p, encoding="utf-8", errors="replace").read())
+        except Exception:
+            return 0
+
+    mch = nchars(mem)
+    logs = [
+        f for f in sorted(glob.glob(os.path.join(mdir, "*.md")))
+        if os.path.basename(f) != "MEMORY.md"
+    ]
+    print(f"{'文件':<30}{'字符':>10}   性质")
+    print("-" * 92)
+    print(f"{'MEMORY.md':<30}{mch:>10,}   🔴 每会话随前缀注入")
+    ltot = 0
+    for f in logs:
+        c = nchars(f)
+        ltot += c
+        print(f"{os.path.basename(f):<30}{c:>10,}   按需读取（不注入）")
+    print("-" * 92)
+    print(f"{'日志合计（不注入）':<30}{ltot:>10,}")
+    print(f"\n本项目每会话固定成本 ≈ MEMORY.md 注入量 = {mch:,} 字符"
+          f" ≈ {mch/1.4:,.0f} token ≈ {mch/1.4/90.2:,.1f} 秒冷启动")
+    if mch > MEM_LIMIT:
+        print(f"  ⚠ 超出注入上限（约 {MEM_LIMIT:,} 字符）{mch-MEM_LIMIT:,} 字符"
+              f" → 尾部会被**静默截断**，靠后的规则不进模型！")
+    else:
+        print(f"  ✅ 在上限（约 {MEM_LIMIT:,} 字符）内，全文可注入，无截断")
+    print("→ 砍本项目这一块：把细则移到外部文档，MEMORY.md 只留「必守规则」。")
+    print("→ 日志不注入，但整读一次很贵：先 Grep 定位再带 offset/limit，别整读 400 行的日志。")
+
+
 # ---------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser(description="WorkBuddy 本地模型负载诊断")
@@ -311,6 +389,7 @@ def main():
     report_fixed_cost()
     report_tool_outputs()
     report_config()
+    report_project_memory()
 
     hr("结论")
     print("""  1) prefill 的成本集中在【会话冷启动】，不是每轮缓存失效。稳态轮次中位仅 20–60 秒。
@@ -321,7 +400,9 @@ def main():
   3) 稳态下每轮等的是【工具结果新增的 token】→ 限制 Read/Bash/Grep 输出规模，
      尤其是避免重复读同一个大文件（一次 4 万字符 = 203 秒）。
   4) 只升级 llama.cpp 版本不改善 prefill（b10865 → b10938 实测 90.2 → 90.8 t/s）。
-  5) 多子 agent 拆分 = 每个子 agent 各付一次冷启动，是净负收益。""")
+  5) 多子 agent 拆分 = 每个子 agent 各付一次冷启动，是净负收益。
+  6) 全局 skill / 插件是"别人的钱"（需动客户端开关）；本项目唯一能自己砍的是
+     memory/MEMORY.md。它超上限会被静默截断 → 不只是浪费 token，靠后的规则干脆进不了模型。""")
 
 
 if __name__ == "__main__":

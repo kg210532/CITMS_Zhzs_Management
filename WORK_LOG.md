@@ -30,6 +30,11 @@
 | P5-收尾三 | 2026-09-13 | P4 工作日志补录 + 章节层级修正 + p5_02 弃用 + 部署文档补 SQL 迁移清单 | ✅ 已完成 |
 | 本地推理调优 | 2026-09-13 | llama.cpp 投机解码 A/B 归因 + 双运行时对比（Q6_K 保质量 / 256k 保上下文前提下 decode +21%） | ✅ 已完成 |
 | P5-合并 | 2026-09-13 | PR #1 合并入 master（merge commit）+ 打 tag `v0.6-P5-invest-closure` | ✅ 已完成 |
+| P6 | 2026-09-13 | 建设项目模块（D-19 字段 / 从招商带入 / 父子关联 / 状态机） | ✅ 已完成 |
+| P7 | 2026-09-13 | 土地+税务模块（500 条导入 / 错误行报告下载 / 三元组去重验证） | ✅ 已完成 |
+| P7-6 | 2026-09-14 | 建设列表「所属招商项目」补父项名称（LEFT JOIN 招商项目表，闭环 P7 遗留） | ✅ 已完成 |
+| 缺陷修复 | 2026-09-14 | 前端「刷新 / 直接粘贴深链」100% 落 404（动态路由注册时机）+ 测试环境补 openpyxl | ✅ 已完成 |
+| P8 | 2026-09-14 | 数据中心 + 数据统计 + 首页看板（三库只读 / 9 统计端点 / KPI·图表·日历·待办） | 🔄 进行中 |
 
 ---
 
@@ -977,3 +982,137 @@ P4 章节原**整体缺失**于 `WORK_LOG.md` 正文——章节流从「P3-公�
   （prefill 100 vs 80，快 25%）。
 - **未做的事**：b10830 未横向对比（时间未及）；未改 llama.cpp 内核或换 build；
   未实际改造用户的 agent 客户端 system prompt（需用户提供客户端配置）。
+
+---
+
+## 2026-09-13 · P6 建设项目模块（D-19 字段 / 从招商带入 / 父子关联 / 状态机）
+
+> 执行者：阿千（本地 Qwen3.8-27B，WorkBuddy）；任务书：`docs/P6_建设模块_任务书.md`；审查：host 复核。
+
+### 一、完成事项
+
+- **P6-1 D-19 字段**：`ConstructionProject.java` 新增 `industryType`(L84) / `progressPercent`(L88) 及 getter/setter/toString；
+  `ConstructionProjectMapper.xml` 补齐 `resultMap` / `selectVo` / `insert` / `update` 四处；
+  新建 `sql/p6_01_construct_d19_fields.sql`（37 行，幂等 `ALTER`，**已落库**）。
+- **P6-2 从招商带入**：`IConstructionProjectService`(L33) + `ConstructionProjectServiceImpl`(L295) 实现
+  `bringFromInvest`，**12 字段显式 set 映射（禁反射）**，含 3 个改名：
+  `constructionUnit`←`constructionUnitName`、`totalInvestment`←`investmentAmount`、
+  `generalContractor`←`generalContractorPerson`；
+  控制器 `ConstructionProjectController`(L133) 暴露 `GET /citms/construct/bringFromInvest/{investId}`。
+- **P6-3 父子关联**：`citms-ui/src/api/construct.js` 加 API 封装；`views/construct/report.vue` 加
+  父项选择弹窗 + 列表「所属招商项目」列。
+- **P6-4 提交审核 + 状态流转**：`report.vue` 补「提交审核」(`businessType=CONSTRUCTION`)、「变更明细」，
+  以及独立状态流转按钮（完工/暂停/搁置/恢复，按 `citms_status_transition` 配置，D-04）。
+- **P6-5 质量门禁**：`mvn clean package -DskipTests` ✅ / 前端 `vite build` ✅ / `git diff` 红线核对全过。
+
+### 二、遇到的问题与解决方案
+
+| 问题 | 现象 | 解决 |
+|------|------|------|
+| **旧会话 8.2 万 token 整读事故** | 首轮一次性整读 ConstructionProject*/report.vue/InvestProject*，prefill 达 82,470 token（progress 0.74、t=1149 s），已超 8 万红线仍在 prefill | 立即中断并弃会话；重构为 **R1–R7 分轮读取**（每轮 1–2 文件带 `offset/limit`，只读参照仅 Grep）。新会话单轮最大 prefill 降至约 **4 万 token** |
+| **招商/建设字段名不一致** | 计划原写"复制同名字段"，实测会**静默漏掉 3 个关键字段** | 按任务书 §四.3 显式映射表逐字段 `set`，禁反射、禁凭记忆 |
+| **P6 开工前工作区有无关未提交改动** | llm 脚本/报告/任务书与 P6 混杂 | 按任务书 §八 先单独提为 `3cb2e70`，**未混入 P6 commit** |
+| **写本日志时旧会话上下文膨胀** | 在 P6 编码会话内继续，单轮 prefill 达 85,034 token（progress 仅 0.4），缓存仅命中 57%（LCP 0.570） | 放弃旧会话；改由 host 直接依据已核实的 commit/文件清单代写本章，零本地模型开销 |
+
+### 三、结论与产出
+
+- **Git**：commit **`60026b8`**（8 文件 **+339/-8**）→ tag **`v0.7-P6-construct`**（HEAD=master）。
+- **红线自检**：8 文件全在 `com.ruoyi.citms` + `citms-ui/src/views/construct/` + `citms-ui/src/api/construct.js`
+  + `sql/p6_01_*.sql`；**未碰** `system/framework/common`；**未跑 `p1_01`**。
+- **效率**：阿千耗时约 **1 小时**完成编码（分散读取后单轮最大 prefill 约 4 万 token，对比事故 11 万）。
+- **遗留（非本阶段）**：
+  1. `investProjectName` 列当前显示"—"，需后端 LEFT JOIN 或二次查填充（归 **P7/P8**）；
+  2. `citms_audit_record.original_data` 独立迁移脚本未建（建议 `sql/p5_06_audit_original_data.sql`）。
+
+---
+
+## 2026-09-13 · P7 土地 + 税务模块（500 条导入 / 错误行报告下载 / 三元组去重验证）
+
+> 执行者：阿千（本地 Qwen3.8-27B，WorkBuddy）；任务书：`docs/P7_土地税务_任务书.md`；审查：host 复核。
+
+### 一、完成事项
+
+- **P7-1 现状核对 + 回归**：`LandTransfer*` / `TaxData*` 后端 + `land/report.vue`(339 行) / `tax/report.vue`(286 行) 在 P3 已建端到端切片，本阶段**未重写**，只补差距。
+- **P7-2 导入 500 条实测**：土地 **2.38s** / 税务 **1.40s**（逐条 INSERT 性能达标，**未改批量**）。
+- **P7-3 错误行可下载报告（核心新增）**：
+  - 后端：导入循环收集失败行明细（**行号 + 原始值 + 失败原因**）→ POI `XSSFWorkbook` 直写临时 Excel → ThreadLocal 传递 → 控制器级 `lastErrorReport` 缓存 → `GET /importErrorReport` 鉴权下载端点；
+  - 前端：`api/{land,tax}.js` 新增 `downloadImportErrorReport()`；`report.vue` 导入失败时显示「下载错误报告」按钮；
+  - **土地 + 税务两模块均补**。
+- **P7-4 税务三元组唯一验证**：导入含重复三元组（`tax_id_number` + `tax_period` + `tax_type`）数据，落库**仅 2 行** → `uk_tax_triple` 去重生效。
+- **P7-5 详情「上报」按钮置灰**：`disabled` + `title="功能建设中"`。
+- **E2E**：新建 `e2e_p7_test.py`，**17/17 PASS**。
+
+### 二、遇到的问题与解决方案
+
+| 问题 | 现象 | 解决 |
+|------|------|------|
+| **错误报告 404** | `getImportErrorReport()` 内清空 ThreadLocal 后，控制器第二次调用返回 null | 改为控制器级 `lastErrorReport` 字段缓存文件引用，下载端点读取后再清除 |
+| **沙箱回收 nohup JVM** | `nohup java -jar …` 在独立 Bash 调用中进程被回收 | 必须在同一条 Bash 命令内「启动+等待+测试」，或用 `run_in_background` |
+| **ExcelUtil 反射限制** | `ExcelUtil<T>` 依赖 `@Excel` 注解 + 反射，无法直接写 `Map<String,String>` | 改用 POI `XSSFWorkbook` 直写，绕过 ExcelUtil |
+| **单会话堆到 15.3 万 token** | 全程 153 轮 prefill、峰值 **153,012 token**（8 万纪律的 1.9 倍；103/153 轮跑在 10 万+），两次巨型 prefill（7.8 分钟 + 11.3 分钟）占去约 1/3 墙钟时间 | **零崩溃**（`-c 262144` 是安全垫）；据此修订会话纪律——改为「一个任务一个窗口、任务内不换窗、子任务边界写 checkpoint」，见 §三 |
+
+### 三、结论与产出
+
+- **Git**：commit **`2700c2c`** → tag **`v0.8-P7-land-tax`**。
+- **红线自检**：仅动 `com.ruoyi.citms` + `citms-ui/src/views/{land,tax}/` + `api/{land,tax}.js` + `e2e_p7_test.py` + 任务书；**未碰** system/framework/common；**未跑 `p1_01`**。
+- **效率**：阿千耗时约 **3.2 小时**（任务书工期按方案估算 1.5 有效工作日 ≈ 12 小时 → 快约 3.7 倍；主因 P7 属"回归 + 补 1 个新功能"型，且 host 已预核查现状）。
+- **会话纪律修订**：P7 实测**证否**「10 万+ 必崩」与「8 万必须换窗」两条旧结论 → 新规则见 `MEMORY.md` §六；`-c 262144` **不降**。
+- **遗留（非本阶段）**：
+  1. ~~P7-6 `investProjectName` 列显示"—"~~ → **已于 2026-09-14 闭环**（见下章）；
+  2. `citms_audit_record.original_data` 独立迁移脚本未建（P5 遗留）。
+
+---
+
+## 2026-09-14 · P7-6 建设列表补父项名 + 前端深链 404 修复
+
+### 一、完成事项
+
+#### 1. P7-6：建设列表「所属招商项目」补齐父项名称（闭环 P7 遗留）
+
+- **根因（宿主侧实测）**：前端 `construct/report.vue` L56–58 **早已有该列**（取 `row.investProjectName || '—'`），
+  但**后端从未查过这个值** —— `com.ruoyi.citms` 全量搜索 `investProjectName` **0 命中**，实体只有 `investmentProjectId`。
+  故该列永远渲染兜底 "—"，**不是前端 bug**。
+- **改动（2 文件）**：
+  1. `ConstructionProject.java`：新增 `investProjectName` 展示字段（含 getter/setter/toString）；
+     **不加 `@Excel`**，避免改变既有导出列。
+  2. `ConstructionProjectMapper.xml`：resultMap 增列映射；`selectConstructionProjectVo` 改为
+     `left join citms_investment_project p on p.id = i.investment_project_id and p.is_deleted = 0`，
+     并 select `p.project_name as invest_project_name`。
+
+#### 2. 缺陷修复：前端「刷新 / 直接粘贴深链」100% 落到 404
+
+- **现象**：已登录状态下访问 `/citms/home`、`/citms/invest/report`、`/citms/land/report`、
+  `/citms/construct/report` **全部被重定向到 `/404`**（连首页也一样）。
+- **实测定位**（Edge headless + CDP 探针）：运行时路由表 **27 条全部注册成功**，
+  `router.resolve('/citms/invest/report')` 亦正确匹配（`matched: ['/', '/citms/invest/report']`，name `m2003`）
+  —— **路由配置本身没有问题**。
+- **真根因**：`main.js` 中 `if (isAuthenticated()) addDynamicRoutes()` 写在 `app.use(router)` **之后**。
+  而 `app.use(router)` 会**立即以当前 URL 发起首次导航**；此刻业务路由尚未注册，该次导航命中
+  router 内的 `{ path: '/:pathMatch(.*)*', redirect: '/404' }`，且 **redirect 的解析发生在导航守卫之前**，
+  于是直接落到 `/404`，之后再注册路由也已来不及。
+  （这也解释了为何「登录后点菜单」正常 —— 登录页是静态路由，登录成功后的 `push` 发生在动态路由注册之后。）
+- **修复**：将 `addDynamicRoutes()` 调用移到 `app.use(router)` **之前**（1 处位置调整，无逻辑改写）。
+
+#### 3. 测试环境补齐：`openpyxl`
+
+- 见下节「问题与解决方案」第 3 条。
+
+### 二、遇到的问题与解决方案
+
+| 问题 | 成因 | 处理 |
+|------|------|------|
+| LEFT JOIN 后 SQL 列名歧义 | 招商表 `citms_investment_project` 与建设表**重名列极多**（`id`/`project_name`/`project_code`/`dept_id`/`user_id`/`create_by`/`create_time`/`is_deleted`…），而 `selectConstructionProjectVo` 的 select 列表原本**全无表别名** | select 列表逐列补 `i.` 前缀；已确认 `@DataScope(deptAlias="i", userAlias="i")` 生成的 `i.dept_id`/`i.user_id` 自带别名，加 JOIN 不产生歧义 |
+| 深链全落 404 | `app.use(router)` 的首次导航早于动态路由注册，catch-all 的 `redirect` 抢先 | 调整注册顺序（见上）；`beforeEach` 内 `dynamicAdded` 分支保留，用于「登录成功后首次导航」场景 |
+| `e2e_p7_test.py` 首次重跑 15 项 FAIL（`Your InputStream was neither an OLE2 stream, nor an OOXML stream`） | 脚本 `make_xlsx()` 在 `openpyxl` 缺失时**降级输出 CSV**，却仍以 `.xlsx` 文件名上传 → POI 拒绝解析。**与本次代码改动无关** | 将 `openpyxl` 装入隔离 venv 后重跑 → **17 PASS / 0 FAIL** |
+| 后端进程被沙箱回收 | `nohup java -jar …` 在独立 Bash 调用结束后被回收 | 在**同一条** Bash 命令内完成「启动 + 等待就绪 + 测试」 |
+
+### 三、结论与产出
+
+- **验证（实测）**：
+  - `GET /citms/construct/list` 已返回 `"investProjectName":"示例汽车配件一期"`（真实父项名）；
+  - `e2e_construct_test.py` → **PASS**；`e2e_p7_test.py` → **17 PASS / 0 FAIL**；
+  - CDP 实测 4 个深链**全部正常渲染**（首页看板 / 招商引资 / 土地出让 / 建设项目列表）。
+- **红线自检**：仅动 `ConstructionProject.java` + `ConstructionProjectMapper.xml` + `citms-ui/src/main.js`；
+  **未碰** system / framework / common；**无 DDL 变更**（未跑任何 `sql/p*_*.sql`，尤其未跑 `p1_01`）。
+- **闭环情况**：P7 遗留第 1 条（P7-6）**已完成**；剩余遗留仅 `citms_audit_record.original_data` 迁移脚本（P5 遗留）。
+
