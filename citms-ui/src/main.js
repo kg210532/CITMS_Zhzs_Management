@@ -15,6 +15,15 @@ import './styles/index.css'
 const app = createApp(App)
 const pinia = createPinia()
 app.use(pinia)
+
+// ⚠️ 必须在 app.use(router) 之前恢复动态路由：
+// app.use(router) 会立即以「当前 URL」发起首次导航；若此时业务路由尚未注册，
+// 该次导航会命中 router 里 catch-all 的 redirect:'/404'（redirect 在导航守卫之前生效），
+// 导致「刷新页面 / 直接粘贴深链」100% 落到 404 页（2026-09-14 实测复现，含 /citms/home）。
+if (isAuthenticated()) {
+  addDynamicRoutes()
+}
+
 app.use(router)
 app.use(ElementPlus, { locale: zhCn })
 
@@ -25,10 +34,5 @@ for (const [name, comp] of Object.entries(ElementPlusIconsVue)) {
 
 // 预热业务字典（P1 种子）
 useDictStore(pinia).init()
-
-// 刷新场景：已登录则直接恢复动态路由
-if (isAuthenticated()) {
-  addDynamicRoutes()
-}
 
 app.mount('#app')
