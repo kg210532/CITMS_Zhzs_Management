@@ -39,6 +39,9 @@ public class ConstructionProject extends BaseEntity
     @Excel(name = "所属招商父项ID")
     private Long investmentProjectId;
 
+    /** 所属招商父项名称（P7-6：列表展示用，来自 LEFT JOIN，非本表持久化列，不参与导入导出） */
+    private String investProjectName;
+
     /** 建设单位已收项目款(万元) */
     @Excel(name = "已收项目款(万元)")
     private BigDecimal receivedAmount;
@@ -137,6 +140,8 @@ public class ConstructionProject extends BaseEntity
     public void setProjectCode(String projectCode) { this.projectCode = projectCode; }
     public Long getInvestmentProjectId() { return investmentProjectId; }
     public void setInvestmentProjectId(Long investmentProjectId) { this.investmentProjectId = investmentProjectId; }
+    public String getInvestProjectName() { return investProjectName; }
+    public void setInvestProjectName(String investProjectName) { this.investProjectName = investProjectName; }
     public BigDecimal getReceivedAmount() { return receivedAmount; }
     public void setReceivedAmount(BigDecimal receivedAmount) { this.receivedAmount = receivedAmount; }
     public String getConstructionUnit() { return constructionUnit; }
@@ -192,6 +197,7 @@ public class ConstructionProject extends BaseEntity
             .append("projectName", getProjectName())
             .append("projectCode", getProjectCode())
             .append("investmentProjectId", getInvestmentProjectId())
+            .append("investProjectName", getInvestProjectName())
             .append("constructionUnit", getConstructionUnit())
             .append("projectAddress", getProjectAddress())
             .append("totalInvestment", getTotalInvestment())

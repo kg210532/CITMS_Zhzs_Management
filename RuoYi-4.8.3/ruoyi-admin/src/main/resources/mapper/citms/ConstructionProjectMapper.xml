@@ -10,6 +10,7 @@
         <result column="project_name"         property="projectName"/>
         <result column="project_code"         property="projectCode"/>
         <result column="investment_project_id" property="investmentProjectId"/>
+        <result column="invest_project_name"   property="investProjectName"/>
         <result column="received_amount"      property="receivedAmount"/>
         <result column="construction_unit"    property="constructionUnit"/>
         <result column="project_address"       property="projectAddress"/>
@@ -39,14 +40,22 @@
         <result column="update_time"          property="updateTime"/>
     </resultMap>
 
+    <!-- P7-6：LEFT JOIN 招商父项以带出 invest_project_name（列表展示用）。
+         注意：citms_investment_project 与本表重名列极多（id/project_name/project_code/dept_id/
+         user_id/create_by/create_time/is_deleted…），故 select 列表必须全部显式带 i. 前缀，
+         否则会报 Column 'id' in field list is ambiguous。
+         JOIN 条件为一对一（investment_project_id 单值），不产生重复行。 -->
     <sql id="selectConstructionProjectVo">
-        select id, project_id, project_name, project_code, investment_project_id,
-               received_amount, construction_unit, project_address, total_investment, paid_amount,
-               general_contractor, general_contractor_contract, general_contractor_received, general_contractor_paid,
-               input_unit, industry_type, progress_percent, is_completed, project_status, prev_status, reporter_id,
-               dept_id, user_id, report_time, audit_status, is_archived, is_deleted, version,
-               create_by, create_time, update_by, update_time
+        select i.id, i.project_id, i.project_name, i.project_code, i.investment_project_id,
+               i.received_amount, i.construction_unit, i.project_address, i.total_investment, i.paid_amount,
+               i.general_contractor, i.general_contractor_contract, i.general_contractor_received, i.general_contractor_paid,
+               i.input_unit, i.industry_type, i.progress_percent, i.is_completed, i.project_status, i.prev_status, i.reporter_id,
+               i.dept_id, i.user_id, i.report_time, i.audit_status, i.is_archived, i.is_deleted, i.version,
+               i.create_by, i.create_time, i.update_by, i.update_time,
+               p.project_name as invest_project_name
         from citms_construction_project i
+        left join citms_investment_project p
+               on p.id = i.investment_project_id and p.is_deleted = 0
     </sql>
 
     <select id="selectConstructionProjectById" parameterType="Long" resultMap="ConstructionProjectResult">
