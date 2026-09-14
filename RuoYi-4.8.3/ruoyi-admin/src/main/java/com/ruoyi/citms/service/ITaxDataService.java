@@ -25,6 +25,9 @@ public interface ITaxDataService
     /** 逻辑删除（带数据权限实体以做越权守卫） */
     public int deleteTaxDataByIds(TaxData taxData);
 
-    /** 导入（按 纳税人识别号+税款所属期+税种 三元组去重） */
+    /** 导入（按 纳税人识别号+税款所属期+税种 三元组去重）。返回消息；若有失败行则同时生成错误报告 */
     public String importTaxData(List<TaxData> taxDataList, boolean updateSupport, String operName);
+
+    /** 获取最近一次导入的错误报告文件路径（由控制器调用后立即清除） */
+    public java.io.File getImportErrorReport();
 }

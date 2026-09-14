@@ -1,5 +1,7 @@
 package com.ruoyi.citms.controller;
 
+import java.io.File;
+import java.io.FileInputStream;
 import java.util.List;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -103,6 +105,9 @@ public class LandTransferController extends BaseController
         util.exportExcel(response, list, "土地出让");
     }
 
+    /** P7-3: 缓存最近一次导入的错误报告文件（控制器级，跨请求） */
+    private File lastErrorReport;
+
     /** 导入 */
     @RequiresPermissions("citms:land:report")
     @Log(title = "土地出让", businessType = BusinessType.IMPORT)
@@ -113,7 +118,50 @@ public class LandTransferController extends BaseController
         ExcelUtil<LandTransfer> util = new ExcelUtil<LandTransfer>(LandTransfer.class);
         List<LandTransfer> landTransferList = util.importExcel(file.getInputStream());
         String message = landTransferService.importLandTransfer(landTransferList, updateSupport, ShiroUtils.getLoginName());
-        return AjaxResult.success(message);
+        // P7-3: 若有失败行，缓存文件引用供后续下载
+        File report = landTransferService.getImportErrorReport();
+        lastErrorReport = report;
+        AjaxResult result = AjaxResult.success(message);
+        if (report != null)
+        {
+            result.put("errorReport", true);
+        }
+        return result;
+    }
+
+    /** P7-3: 下载导入错误报告 */
+    @RequiresPermissions("citms:land:report")
+    @GetMapping("/importErrorReport")
+    public void downloadImportErrorReport(HttpServletResponse response)
+    {
+        File report = lastErrorReport;
+        if (report == null || !report.exists())
+        {
+            response.setStatus(404);
+            return;
+        }
+        response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        response.setCharacterEncoding("utf-8");
+        response.setHeader("Content-Disposition", "attachment; filename=land-import-error.xlsx");
+        try (FileInputStream fis = new FileInputStream(report))
+        {
+            byte[] buf = new byte[4096];
+            int len;
+            while ((len = fis.read(buf)) > 0)
+            {
+                response.getOutputStream().write(buf, 0, len);
+            }
+            response.getOutputStream().flush();
+        }
+        catch (Exception e)
+        {
+            response.setStatus(500);
+        }
+        finally
+        {
+            report.delete();
+            lastErrorReport = null;
+        }
     }
 
     /** 下载导入模板 */

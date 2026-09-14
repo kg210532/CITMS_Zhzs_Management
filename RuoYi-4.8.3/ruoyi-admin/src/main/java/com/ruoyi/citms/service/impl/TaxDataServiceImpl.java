@@ -1,9 +1,19 @@
 package com.ruoyi.citms.service.impl;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
 import java.beans.PropertyDescriptor;
 import java.util.HashSet;
@@ -34,6 +44,9 @@ public class TaxDataServiceImpl implements ITaxDataService
 {
     @Autowired
     private TaxDataMapper taxDataMapper;
+
+    /** 最近一次导入的错误报告文件（线程级，供控制器下载后清除） */
+    private final ThreadLocal<File> importErrorReport = new ThreadLocal<>();
 
     @Override
     @DataScope(deptAlias = "i", userAlias = "i")
@@ -152,9 +165,12 @@ public class TaxDataServiceImpl implements ITaxDataService
         int failureNum = 0;
         StringBuilder successMsg = new StringBuilder();
         StringBuilder failureMsg = new StringBuilder();
+        // P7-3: 收集失败行明细（行号 + 原始值 + 失败原因）
+        List<Map<String, String>> failureRows = new ArrayList<>();
 
-        for (TaxData p : taxDataList)
+        for (int i = 0; i < taxDataList.size(); i++)
         {
+            TaxData p = taxDataList.get(i);
             try
             {
                 // 导入数据归属当前操作人
@@ -198,6 +214,7 @@ public class TaxDataServiceImpl implements ITaxDataService
                     failureMsg.append("<br/>").append(failureNum).append("、纳税人 ").append(p.getEnterpriseName())
                             .append("(").append(p.getTaxIdNumber()).append(") ").append(p.getTaxPeriod())
                             .append(" ").append(p.getTaxType()).append(" 已存在");
+                    failureRows.add(buildFailureRow(i + 2, p, "三元组已存在（纳税人识别号+税款所属期+税种）"));
                 }
             }
             catch (Exception e)
@@ -205,11 +222,14 @@ public class TaxDataServiceImpl implements ITaxDataService
                 failureNum++;
                 failureMsg.append("<br/>").append(failureNum).append("、纳税人 ").append(p.getEnterpriseName())
                         .append(" 导入异常：").append(e.getMessage());
+                failureRows.add(buildFailureRow(i + 2, p, "导入异常：" + e.getMessage()));
             }
         }
 
         if (failureNum > 0)
         {
+            // P7-3: 生成错误报告 Excel 供下载
+            saveImportErrorReport(failureRows);
             failureMsg.insert(0, "很抱歉，导入失败！共 " + failureNum + " 条数据格式错误或已存在：");
             return failureMsg.toString();
         }
@@ -218,5 +238,66 @@ public class TaxDataServiceImpl implements ITaxDataService
             successMsg.insert(0, "恭喜您，数据已全部导入成功！共 " + successNum + " 条");
             return successMsg.toString();
         }
+    }
+
+    /** 构建失败行明细（行号 = Excel 行号，表头占第 1 行） */
+    private Map<String, String> buildFailureRow(int excelRow, TaxData p, String reason)
+    {
+        Map<String, String> row = new LinkedHashMap<>();
+        row.put("行号", String.valueOf(excelRow));
+        row.put("纳税人名称", p.getEnterpriseName() != null ? p.getEnterpriseName() : "");
+        row.put("纳税人识别号", p.getTaxIdNumber() != null ? p.getTaxIdNumber() : "");
+        row.put("税款所属期", p.getTaxPeriod() != null ? p.getTaxPeriod() : "");
+        row.put("税种", p.getTaxType() != null ? p.getTaxType() : "");
+        row.put("实缴金额(万元)", p.getTaxAmount() != null ? p.getTaxAmount().toPlainString() : "");
+        row.put("区县级金额(万元)", p.getDistrictAmount() != null ? p.getDistrictAmount().toPlainString() : "");
+        row.put("纳税年度", p.getTaxYear() != null ? p.getTaxYear().toString() : "");
+        row.put("纳税月份", p.getTaxMonth() != null ? p.getTaxMonth().toString() : "");
+        row.put("失败原因", reason);
+        return row;
+    }
+
+    /** 将失败行明细写入临时 Excel 文件（POI 直写，不依赖 ExcelUtil 反射） */
+    private void saveImportErrorReport(List<Map<String, String>> failureRows)
+    {
+        try
+        {
+            File dir = new File(System.getProperty("java.io.tmpdir"), "citms-import-errors");
+            if (!dir.exists()) dir.mkdirs();
+            File file = File.createTempFile("tax-import-error-", ".xlsx", dir);
+            String[] headers = {"行号", "纳税人名称", "纳税人识别号", "税款所属期", "税种", "实缴金额(万元)", "区县级金额(万元)", "纳税年度", "纳税月份", "失败原因"};
+            try (Workbook wb = new XSSFWorkbook(); FileOutputStream fos = new FileOutputStream(file))
+            {
+                Sheet sheet = wb.createSheet("导入错误明细");
+                Row headerRow = sheet.createRow(0);
+                for (int i = 0; i < headers.length; i++)
+                {
+                    headerRow.createCell(i).setCellValue(headers[i]);
+                }
+                for (int r = 0; r < failureRows.size(); r++)
+                {
+                    Row row = sheet.createRow(r + 1);
+                    Map<String, String> data = failureRows.get(r);
+                    for (int c = 0; c < headers.length; c++)
+                    {
+                        row.createCell(c).setCellValue(data.getOrDefault(headers[c], ""));
+                    }
+                }
+                wb.write(fos);
+            }
+            importErrorReport.set(file);
+        }
+        catch (Exception e)
+        {
+            importErrorReport.remove();
+        }
+    }
+
+    @Override
+    public File getImportErrorReport()
+    {
+        File f = importErrorReport.get();
+        importErrorReport.remove();
+        return f;
     }
 }

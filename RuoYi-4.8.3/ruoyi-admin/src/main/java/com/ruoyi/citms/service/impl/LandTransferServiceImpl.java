@@ -1,10 +1,20 @@
 package com.ruoyi.citms.service.impl;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.math.BigDecimal;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
 import java.beans.PropertyDescriptor;
 import java.util.HashSet;
@@ -35,6 +45,9 @@ public class LandTransferServiceImpl implements ILandTransferService
 {
     @Autowired
     private LandTransferMapper landTransferMapper;
+
+    /** 最近一次导入的错误报告文件（线程级，供控制器下载后清除） */
+    private final ThreadLocal<File> importErrorReport = new ThreadLocal<>();
 
     @Override
     @DataScope(deptAlias = "i", userAlias = "i")
@@ -173,9 +186,12 @@ public class LandTransferServiceImpl implements ILandTransferService
         int failureNum = 0;
         StringBuilder successMsg = new StringBuilder();
         StringBuilder failureMsg = new StringBuilder();
+        // P7-3: 收集失败行明细（行号 + 原始值 + 失败原因）
+        List<Map<String, String>> failureRows = new ArrayList<>();
 
-        for (LandTransfer p : landTransferList)
+        for (int i = 0; i < landTransferList.size(); i++)
         {
+            LandTransfer p = landTransferList.get(i);
             try
             {
                 // 导入数据归属当前操作人
@@ -228,17 +244,21 @@ public class LandTransferServiceImpl implements ILandTransferService
                 {
                     failureNum++;
                     failureMsg.append("<br/>").append(failureNum).append("、地块编号 ").append(p.getPlotNumber()).append(" 已存在");
+                    failureRows.add(buildFailureRow(i + 2, p, "地块编号已存在"));
                 }
             }
             catch (Exception e)
             {
                 failureNum++;
                 failureMsg.append("<br/>").append(failureNum).append("、地块编号 ").append(p.getPlotNumber()).append(" 导入异常：").append(e.getMessage());
+                failureRows.add(buildFailureRow(i + 2, p, "导入异常：" + e.getMessage()));
             }
         }
 
         if (failureNum > 0)
         {
+            // P7-3: 生成错误报告 Excel 供下载
+            saveImportErrorReport(failureRows);
             failureMsg.insert(0, "很抱歉，导入失败！共 " + failureNum + " 条数据格式错误或已存在：");
             return failureMsg.toString();
         }
@@ -247,6 +267,67 @@ public class LandTransferServiceImpl implements ILandTransferService
             successMsg.insert(0, "恭喜您，数据已全部导入成功！共 " + successNum + " 条");
             return successMsg.toString();
         }
+    }
+
+    /** 构建失败行明细（行号 = Excel 行号，表头占第 1 行） */
+    private Map<String, String> buildFailureRow(int excelRow, LandTransfer p, String reason)
+    {
+        Map<String, String> row = new LinkedHashMap<>();
+        row.put("行号", String.valueOf(excelRow));
+        row.put("地块名称", p.getPlotName() != null ? p.getPlotName() : "");
+        row.put("地块编号", p.getPlotNumber() != null ? p.getPlotNumber() : "");
+        row.put("地块性质", p.getLandNature() != null ? p.getLandNature() : "");
+        row.put("供地方式", p.getSupplyMethod() != null ? p.getSupplyMethod() : "");
+        row.put("土地位置", p.getLandLocation() != null ? p.getLandLocation() : "");
+        row.put("土地面积(亩)", p.getLandArea() != null ? p.getLandArea().toPlainString() : "");
+        row.put("土地受让单位", p.getTransferee() != null ? p.getTransferee() : "");
+        row.put("出让总金额(万元)", p.getTransactionPrice() != null ? p.getTransactionPrice().toPlainString() : "");
+        row.put("失败原因", reason);
+        return row;
+    }
+
+    /** 将失败行明细写入临时 Excel 文件（POI 直写，不依赖 ExcelUtil 反射） */
+    private void saveImportErrorReport(List<Map<String, String>> failureRows)
+    {
+        try
+        {
+            File dir = new File(System.getProperty("java.io.tmpdir"), "citms-import-errors");
+            if (!dir.exists()) dir.mkdirs();
+            File file = File.createTempFile("land-import-error-", ".xlsx", dir);
+            String[] headers = {"行号", "地块名称", "地块编号", "地块性质", "供地方式", "土地位置", "土地面积(亩)", "土地受让单位", "出让总金额(万元)", "失败原因"};
+            try (Workbook wb = new XSSFWorkbook(); FileOutputStream fos = new FileOutputStream(file))
+            {
+                Sheet sheet = wb.createSheet("导入错误明细");
+                Row headerRow = sheet.createRow(0);
+                for (int i = 0; i < headers.length; i++)
+                {
+                    headerRow.createCell(i).setCellValue(headers[i]);
+                }
+                for (int r = 0; r < failureRows.size(); r++)
+                {
+                    Row row = sheet.createRow(r + 1);
+                    Map<String, String> data = failureRows.get(r);
+                    for (int c = 0; c < headers.length; c++)
+                    {
+                        row.createCell(c).setCellValue(data.getOrDefault(headers[c], ""));
+                    }
+                }
+                wb.write(fos);
+            }
+            importErrorReport.set(file);
+        }
+        catch (Exception e)
+        {
+            importErrorReport.remove();
+        }
+    }
+
+    @Override
+    public File getImportErrorReport()
+    {
+        File f = importErrorReport.get();
+        importErrorReport.remove();
+        return f;
     }
 
     /** 生成地块编号 TD+YYYYMMDD+4位当日序号 */

@@ -52,3 +52,8 @@ export function importTax(file, updateSupport = false) {
     withCredentials: true
   })
 }
+
+// P7-3: 下载导入错误报告（返回 blob）
+export function downloadImportErrorReport() {
+  return request({ url: BASE + '/importErrorReport', method: 'get', responseType: 'blob' })
+}

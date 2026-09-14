@@ -39,6 +39,7 @@
             <el-button @click="handleExport">导出</el-button>
             <el-button @click="handleTemplate">下载模板</el-button>
             <el-button @click="triggerImport">导入</el-button>
+            <el-button v-if="hasErrorReport" type="danger" @click="handleDownloadErrorReport">下载错误报告</el-button>
             <input type="file" ref="fileInput" style="display:none" accept=".xlsx,.xls" @change="handleFileChange" />
           </div>
         </div>
@@ -60,10 +61,11 @@
           <template #default="{ row }"><dict-tag type="citms_audit_status" :value="row.auditStatus" /></template>
         </el-table-column>
         <el-table-column prop="createTime" label="创建时间" width="160" />
-        <el-table-column label="操作" width="150" fixed="right" align="center">
+        <el-table-column label="操作" width="200" fixed="right" align="center">
           <template #default="{ row }">
             <el-button link type="primary" @click="handleEdit(row)">编辑</el-button>
             <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
+            <el-button link type="info" disabled title="功能建设中">上报</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -147,7 +149,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useDict } from '@/composables/useDict'
-import { listTax, getTax, addTax, editTax, removeTax, exportTax, importTemplate, importTax } from '@/api/tax'
+import { listTax, getTax, addTax, editTax, removeTax, exportTax, importTemplate, importTax, downloadImportErrorReport } from '@/api/tax'
 
 const { citms_tax_type, citms_audit_status } = useDict('citms_tax_type', 'citms_audit_status')
 
@@ -274,13 +276,35 @@ function triggerImport() {
   fileInput.value && fileInput.value.click()
 }
 
+// P7-3: 导入错误报告下载
+const hasErrorReport = ref(false)
+function handleDownloadErrorReport() {
+  downloadImportErrorReport().then((resp) => {
+    const blob = resp.data
+    const url = window.URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = '税务数据导入错误报告.xlsx'
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    window.URL.revokeObjectURL(url)
+    hasErrorReport.value = false
+  }).catch(() => {})
+}
+
 function handleFileChange(e) {
   const file = e.target.files && e.target.files[0]
   if (!file) return
   importTax(file, false).then((resp) => {
     const res = resp.data
     if (res && res.code === 0) {
-      ElMessage.success(res.msg || '导入成功')
+      hasErrorReport.value = res.data === true || res.errorReport === true
+      if (hasErrorReport.value) {
+        ElMessage.warning(res.msg || '部分数据导入失败')
+      } else {
+        ElMessage.success(res.msg || '导入成功')
+      }
       getList()
     } else {
       ElMessage.error((res && res.msg) || '导入失败')
