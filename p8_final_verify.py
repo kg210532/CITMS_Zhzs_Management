@@ -209,6 +209,133 @@ def test_tax_scope(sessions):
         check("B5 临时税务数据已清理（残留 0 行）", left.strip() == "0", "残留=%s" % left.strip())
 
 
+# ============================ C) P8-3 首页看板 4 端点 ============================
+def home_data(j, key):
+    """取首页端点 data。key=None 时返回整个 data（dict 或 list）；
+    key 非空时从 dict data 中取对应子项。"""
+    if not isinstance(j, dict) or not is_ok(j):
+        return None
+    d = j.get("data")
+    if key is None:
+        return d
+    if isinstance(d, dict):
+        return d.get(key)
+    return None
+
+
+def test_home(sessions):
+    print("\n=== C) P8-3 首页看板 4 端点 ===")
+    admin, leader = sessions["admin"], sessions["leader"]
+
+    # ---- C1 4 端点 200/code=0（两角色）----
+    print("  -- C1 端点可用性（admin_citms + leader1）--")
+    for key, s in (("admin", admin), ("leader", leader)):
+        for ep in ("kpiCards", "todoCount", "todoCalendar", "charts"):
+            st, j = get(s, "/citms/home/" + ep)
+            check("C1 %-7s /home/%s 200+code=0" % (key, ep),
+                  st == 200 and is_ok(j), "http=%s code=%s" % (st, (j or {}).get("code")))
+
+    # ---- C2 KPI 与业务表对得上（admin 全量 + leader 子树）----
+    print("  -- C2 KPI 与业务表对得上 --")
+    _, ja = get(admin, "/citms/home/kpiCards")
+    ka = home_data(ja, None)
+    inv_a = (ka or {}).get("invest") if isinstance(ka, dict) else None
+    sql_inv, _ = sql("SELECT COUNT(*), COALESCE(SUM(investment_amount),0)/10000 "
+                     "FROM citms_investment_project WHERE is_deleted=0;")
+    sc, sv = (sql_inv.split() + [None, None])[:2]
+    check("C2 admin 招商项目数=SQL 自算", inv_a and int(inv_a.get("projectCount", -1)) == int(sc),
+          "接口=%s SQL=%s" % (inv_a and inv_a.get("projectCount"), sc))
+    check("C2 admin 招商总投资=SQL 自算", inv_a and abs(float(inv_a.get("totalInvestment", -1)) - float(sv)) < 0.01,
+          "接口=%s SQL=%s" % (inv_a and inv_a.get("totalInvestment"), sv))
+
+    _, jl = get(leader, "/citms/home/kpiCards")
+    kl = home_data(jl, None)
+    inv_l = (kl or {}).get("invest") if isinstance(kl, dict) else None
+    sql_l, _ = sql(
+        "SELECT COUNT(*), COALESCE(SUM(investment_amount),0)/10000 FROM citms_investment_project "
+        "WHERE is_deleted=0 AND dept_id IN (SELECT dept_id FROM sys_dept WHERE dept_id=203 OR find_in_set(203,ancestors));")
+    slc, slv = (sql_l.split() + [None, None])[:2]
+    check("C2 leader 招商项目数=dept203 子树自算", inv_l and int(inv_l.get("projectCount", -1)) == int(slc),
+          "接口=%s SQL=%s" % (inv_l and inv_l.get("projectCount"), slc))
+    check("C2 leader 招商总投资=dept203 子树自算", inv_l and abs(float(inv_l.get("totalInvestment", -1)) - float(slv)) < 0.01,
+          "接口=%s SQL=%s" % (inv_l and inv_l.get("totalInvestment"), slv))
+    check("C2 leader 招商项目数 < admin（数据权限生效）",
+          inv_a and inv_l and int(inv_l.get("projectCount", 0)) < int(inv_a.get("projectCount", 0)),
+          "leader=%s admin=%s" % (inv_l and inv_l.get("projectCount"), inv_a and inv_a.get("projectCount")))
+
+    # ---- C3 企业类型筛选生效 ----
+    print("  -- C3 企业类型筛选生效 --")
+    _, jp = get(admin, "/citms/home/kpiCards", enterpriseType="PRIVATE")
+    inv_p = (home_data(jp, None) or {}).get("invest")
+    check("C3 PRIVATE 筛选后招商项目数 < 全量",
+          inv_p and inv_a and int(inv_p.get("projectCount", -1)) < int(inv_a.get("projectCount", -1)),
+          "PRIVATE=%s 全量=%s" % (inv_p and inv_p.get("projectCount"), inv_a and inv_a.get("projectCount")))
+    _, jso = get(admin, "/citms/home/kpiCards", enterpriseType="STATE_OWNED")
+    inv_s = (home_data(jso, None) or {}).get("invest")
+    check("C3 STATE_OWNED 筛选后招商项目数 < 全量",
+          inv_s and inv_a and int(inv_s.get("projectCount", -1)) < int(inv_a.get("projectCount", -1)),
+          "STATE_OWNED=%s 全量=%s" % (inv_s and inv_s.get("projectCount"), inv_a and inv_a.get("projectCount")))
+    _, jbad = get(admin, "/citms/home/kpiCards", enterpriseType="NOT_A_TYPE")
+    inv_bad = (home_data(jbad, None) or {}).get("invest")
+    check("C3 非法 enterpriseType 按全部处理（=全量）",
+          inv_bad and inv_a and int(inv_bad.get("projectCount", -1)) == int(inv_a.get("projectCount", -1)),
+          "非法=%s 全量=%s" % (inv_bad and inv_bad.get("projectCount"), inv_a and inv_a.get("projectCount")))
+
+    # ---- C4 数据权限（无 403 / 无 Unknown column，数值<admin）----
+    print("  -- C4 数据权限正确性 --")
+    for ep in ("kpiCards", "charts", "todoCalendar"):
+        st, j = get(leader, "/citms/home/" + ep)
+        check("C4 leader1 /home/%s 无 403 无 500" % ep, st == 200 and is_ok(j),
+              "http=%s code=%s" % (st, (j or {}).get("code")))
+
+    # ---- C5 缓存不越权（admin 先、leader 后，同 enterpriseType）----
+    print("  -- C5 缓存不越权（admin 先 → leader 后）--")
+    # 先让 admin populate cache for PRIVATE
+    get(admin, "/citms/home/kpiCards", enterpriseType="PRIVATE")
+    st, jlead = get(leader, "/citms/home/kpiCards", enterpriseType="PRIVATE")
+    inv_lead_p = (home_data(jlead, None) or {}).get("invest")
+    # leader's PRIVATE count must equal dept203-subtree PRIVATE self-computed, NOT admin's full PRIVATE
+    sql_lp, _ = sql(
+        "SELECT COUNT(*) FROM citms_investment_project i WHERE i.is_deleted=0 "
+        "AND i.company_name IN (SELECT e.enterprise_name FROM citms_enterprise e WHERE e.enterprise_type='PRIVATE') "
+        "AND i.dept_id IN (SELECT dept_id FROM sys_dept WHERE dept_id=203 OR find_in_set(203,ancestors));")
+    check("C5 leader PRIVATE KPI = dept203 子树自算（缓存未给 admin 全量）",
+          inv_lead_p and int(inv_lead_p.get("projectCount", -1)) == int(sql_lp.strip() or -1),
+          "接口=%s SQL=%s" % (inv_lead_p and inv_lead_p.get("projectCount"), sql_lp.strip()))
+    check("C5 leader PRIVATE 项目数 < admin PRIVATE 全量（无 cache 越权）",
+          inv_p and inv_lead_p and int(inv_lead_p.get("projectCount", 0)) <= int(inv_p.get("projectCount", 0)),
+          "leader=%s admin=%s" % (inv_lead_p and inv_lead_p.get("projectCount"), inv_p and inv_p.get("projectCount")))
+
+    # ---- C6 图表有数据 / 日历有完整月份轴 ----
+    print("  -- C6 图表与日历 --")
+    _, jc = get(admin, "/citms/home/charts")
+    cd = home_data(jc, None)
+    check("C6 招商行业图有数据", isinstance(cd, dict) and len(cd.get("investIndustry", [])) > 0,
+          "行业数=%s" % (cd and len(cd.get("investIndustry", []))))
+    check("C6 建设进度图有数据", isinstance(cd, dict) and len(cd.get("constructProgress", [])) > 0,
+          "进度档数=%s" % (cd and len(cd.get("constructProgress", []))))
+    check("C6 土地用途图有数据", isinstance(cd, dict) and len(cd.get("landUsage", [])) > 0,
+          "用途数=%s" % (cd and len(cd.get("landUsage", []))))
+    _, jcal = get(admin, "/citms/home/todoCalendar")
+    cal = home_data(jcal, None)
+    check("C6 待办日历有完整 1-12 月轴", isinstance(cal, list) and len(cal) == 12,
+          "月份数=%s" % (len(cal) if isinstance(cal, list) else cal))
+    check("C6 待办日历 9 月有数据（PENDING apply_time 在 2026-09）",
+          isinstance(cal, list) and any(d.get("month") == 9 and d.get("count", 0) > 0 for d in cal),
+          "9月=%s" % ([d for d in cal if d.get("month") == 9] if isinstance(cal, list) else cal))
+
+    # ---- C7 待办计数语义 ----
+    print("  -- C7 待办计数 --")
+    _, jt = get(admin, "/citms/home/todoCount")
+    td = home_data(jt, None)
+    check("C7 admin 待审核=3（审核记录 PENDING）", td and int(td.get("pendingCount", -1)) == 3,
+          "pendingCount=%s" % (td and td.get("pendingCount")))
+    _, jtl = get(leader, "/citms/home/todoCount")
+    tdl = home_data(jtl, None)
+    check("C7 leader 待审核=1（dept203 子树 PENDING）", tdl and int(tdl.get("pendingCount", -1)) == 1,
+          "pendingCount=%s" % (tdl and tdl.get("pendingCount")))
+
+
 def main():
     try:
         requests.get(BASE + "/", timeout=10)
@@ -227,6 +354,7 @@ def main():
 
     test_export(sessions)
     test_tax_scope(sessions)
+    test_home(sessions)
 
     total = len(RESULTS)
     failed = [r for r in RESULTS if not r[1]]

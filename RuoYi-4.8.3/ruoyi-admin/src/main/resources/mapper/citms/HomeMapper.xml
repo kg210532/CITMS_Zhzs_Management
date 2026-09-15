@@ -1,0 +1,239 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.citms.mapper.HomeMapper">
+
+    <!-- ==================== resultMap ==================== -->
+
+    <resultMap type="java.util.LinkedHashMap" id="InvestKpiResult">
+        <result property="projectCount"    column="project_count"/>
+        <result property="totalInvestment" column="total_investment"/>
+        <result property="totalReceived"   column="total_received"/>
+        <result property="totalPaid"       column="total_paid"/>
+        <result property="completedCount"  column="completed_count"/>
+    </resultMap>
+
+    <resultMap type="java.util.LinkedHashMap" id="ConstructKpiResult">
+        <result property="projectCount"    column="project_count"/>
+        <result property="totalInvestment" column="total_investment"/>
+        <result property="totalPaid"       column="total_paid"/>
+        <result property="completedCount"  column="completed_count"/>
+    </resultMap>
+
+    <resultMap type="java.util.LinkedHashMap" id="LandKpiResult">
+        <result property="landCount"               column="land_count"/>
+        <result property="totalArea"               column="total_area"/>
+        <result property="totalTransactionPrice"   column="total_transaction_price"/>
+        <result property="totalPaid"               column="total_paid"/>
+    </resultMap>
+
+    <resultMap type="java.util.LinkedHashMap" id="TaxKpiResult">
+        <result property="enterpriseCount"  column="enterprise_count"/>
+        <result property="totalTax"         column="total_tax"/>
+        <result property="totalDistrict"    column="total_district"/>
+    </resultMap>
+
+    <resultMap type="java.util.LinkedHashMap" id="TodoCountResult">
+        <result property="pendingCount"  column="pending_count"/>
+        <result property="draftCount"    column="draft_count"/>
+        <result property="rejectedCount" column="rejected_count"/>
+    </resultMap>
+
+    <resultMap type="java.util.LinkedHashMap" id="CalendarResult">
+        <result property="month" column="month"/>
+        <result property="count" column="count"/>
+    </resultMap>
+
+    <resultMap type="java.util.LinkedHashMap" id="IndustryResult">
+        <result property="industry"        column="industry"/>
+        <result property="count"           column="count"/>
+        <result property="totalInvestment" column="total_investment"/>
+    </resultMap>
+
+    <resultMap type="java.util.LinkedHashMap" id="ProgressResult">
+        <result property="range" column="progress_range"/>
+        <result property="count" column="count"/>
+    </resultMap>
+
+    <resultMap type="java.util.LinkedHashMap" id="LandDistResult">
+        <result property="category"   column="category"/>
+        <result property="count"      column="count"/>
+        <result property="totalValue" column="total_value"/>
+    </resultMap>
+
+    <!-- ==================== KPI（口径与 P8-2 StatMapper 对齐） ==================== -->
+
+    <!-- 招商 KPI：企业筛选走 company_name → enterprise_name -->
+    <select id="selectInvestKpi" parameterType="com.ruoyi.citms.domain.HomeQuery" resultMap="InvestKpiResult">
+        SELECT COUNT(*) AS project_count,
+               COALESCE(SUM(i.investment_amount),0)/10000 AS total_investment,
+               COALESCE(SUM(i.received_amount),0)/10000 AS total_received,
+               COALESCE(SUM(i.paid_amount),0)/10000 AS total_paid,
+               SUM(CASE WHEN i.is_completed=1 THEN 1 ELSE 0 END) AS completed_count
+        FROM citms_investment_project i
+        <if test="enterpriseType != null and enterpriseType != ''">
+            LEFT JOIN citms_enterprise e ON i.company_name = e.enterprise_name
+        </if>
+        <where>
+            i.is_deleted = 0
+            <if test="enterpriseType != null and enterpriseType != ''">
+                AND e.enterprise_type = #{enterpriseType}
+            </if>
+        </where>
+        ${params.dataScope}
+    </select>
+
+    <!-- 建设 KPI：企业筛选走 investment_project_id → 招商 company_name → enterprise_name -->
+    <select id="selectConstructKpi" parameterType="com.ruoyi.citms.domain.HomeQuery" resultMap="ConstructKpiResult">
+        SELECT COUNT(*) AS project_count,
+               COALESCE(SUM(c.total_investment),0)/10000 AS total_investment,
+               COALESCE(SUM(c.paid_amount),0)/10000 AS total_paid,
+               SUM(CASE WHEN c.is_completed=1 THEN 1 ELSE 0 END) AS completed_count
+        FROM citms_construction_project c
+        <if test="enterpriseType != null and enterpriseType != ''">
+            LEFT JOIN citms_investment_project ip
+                   ON ip.id = c.investment_project_id and ip.is_deleted = 0
+            LEFT JOIN citms_enterprise e ON ip.company_name = e.enterprise_name
+        </if>
+        <where>
+            c.is_deleted = 0
+            <if test="enterpriseType != null and enterpriseType != ''">
+                AND e.enterprise_type = #{enterpriseType}
+            </if>
+        </where>
+        ${params.dataScope}
+    </select>
+
+    <!-- 土地 KPI：企业筛选走 transferee → enterprise_name -->
+    <select id="selectLandKpi" parameterType="com.ruoyi.citms.domain.HomeQuery" resultMap="LandKpiResult">
+        SELECT COUNT(*) AS land_count,
+               COALESCE(SUM(l.land_area),0) AS total_area,
+               COALESCE(SUM(l.transaction_price),0)/10000 AS total_transaction_price,
+               COALESCE(SUM(l.paid_amount),0)/10000 AS total_paid
+        FROM citms_land_transfer l
+        <if test="enterpriseType != null and enterpriseType != ''">
+            LEFT JOIN citms_enterprise e ON l.transferee = e.enterprise_name
+        </if>
+        <where>
+            l.is_deleted = 0
+            <if test="enterpriseType != null and enterpriseType != ''">
+                AND e.enterprise_type = #{enterpriseType}
+            </if>
+        </where>
+        ${params.dataScope}
+    </select>
+
+    <!-- 税务 KPI：企业数 + 税额/区级额（税务表无企业类型列，企业筛选不适用，仅数据权限过滤） -->
+    <select id="selectTaxKpi" parameterType="com.ruoyi.citms.domain.HomeQuery" resultMap="TaxKpiResult">
+        SELECT COUNT(DISTINCT t.enterprise_name) AS enterprise_count,
+               COALESCE(SUM(t.tax_amount),0)/10000 AS total_tax,
+               COALESCE(SUM(t.district_amount),0)/10000 AS total_district
+        FROM citms_tax_data t
+        <where>
+            t.is_deleted = 0
+            ${params.dataScope}
+        </where>
+    </select>
+
+    <!-- ==================== 待办 ==================== -->
+
+    <!-- 待办计数：
+         pendingCount  = 审核记录 PENDING（工作流"待我处理的审核单"，唯一待办源，决策 2）
+         draftCount    = 我的草稿（业务表 audit_status=DRAFT 且 user_id=当前用户，跨 4 表）
+         rejectedCount = 我被驳回（业务表 audit_status=REJECTED 且 user_id=当前用户，跨 4 表）
+         数据权限：审核记录按 dept_id 过滤；业务表按 user_id=当前用户（本人数据，dept 过滤冗余但保留以防口径漂移） -->
+    <select id="selectTodoCount" parameterType="com.ruoyi.citms.domain.HomeQuery" resultMap="TodoCountResult">
+        SELECT
+            (SELECT COUNT(*) FROM citms_audit_record a
+              WHERE a.is_deleted = 0 AND a.status = 'PENDING'
+                ${params.dataScope}) AS pending_count,
+            (SELECT COUNT(*) FROM citms_investment_project i
+              WHERE i.is_deleted = 0 AND i.audit_status = 'DRAFT' AND i.user_id = #{userId})
+            + (SELECT COUNT(*) FROM citms_construction_project c
+              WHERE c.is_deleted = 0 AND c.audit_status = 'DRAFT' AND c.user_id = #{userId})
+            + (SELECT COUNT(*) FROM citms_land_transfer l
+              WHERE l.is_deleted = 0 AND l.audit_status = 'DRAFT' AND l.user_id = #{userId})
+            + (SELECT COUNT(*) FROM citms_tax_data t
+              WHERE t.is_deleted = 0 AND t.audit_status = 'DRAFT' AND t.user_id = #{userId}) AS draft_count,
+            (SELECT COUNT(*) FROM citms_investment_project i
+              WHERE i.is_deleted = 0 AND i.audit_status = 'REJECTED' AND i.user_id = #{userId})
+            + (SELECT COUNT(*) FROM citms_construction_project c
+              WHERE c.is_deleted = 0 AND c.audit_status = 'REJECTED' AND c.user_id = #{userId})
+            + (SELECT COUNT(*) FROM citms_land_transfer l
+              WHERE l.is_deleted = 0 AND l.audit_status = 'REJECTED' AND l.user_id = #{userId})
+            + (SELECT COUNT(*) FROM citms_tax_data t
+              WHERE t.is_deleted = 0 AND t.audit_status = 'REJECTED' AND t.user_id = #{userId}) AS rejected_count
+    </select>
+
+    <!-- 待办日历（D-27）：仅审核待办（PENDING）按 apply_time 月份分布；
+         月份骨架 1-12 月 LEFT JOIN 聚合子查询，缺数据月补 0；DRAFT 无 apply_time 不参与 -->
+    <select id="selectTodoCalendar" parameterType="com.ruoyi.citms.domain.HomeQuery" resultMap="CalendarResult">
+        SELECT m.month AS month,
+               COALESCE(x.cnt, 0) AS count
+        FROM (SELECT 1 AS month UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4
+              UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8
+              UNION ALL SELECT 9 UNION ALL SELECT 10 UNION ALL SELECT 11 UNION ALL SELECT 12) m
+        LEFT JOIN (
+            SELECT MONTH(a.apply_time) AS mth, COUNT(*) AS cnt
+            FROM citms_audit_record a
+            <where>
+                a.is_deleted = 0
+                AND a.status = 'PENDING'
+                AND a.apply_time IS NOT NULL
+                ${params.dataScope}
+            </where>
+            GROUP BY MONTH(a.apply_time)
+        ) x ON x.mth = m.month
+        ORDER BY m.month
+    </select>
+
+    <!-- ==================== 图表 ==================== -->
+
+    <!-- 招商行业分布（industry_type 来自招商表） -->
+    <select id="selectInvestIndustry" parameterType="com.ruoyi.citms.domain.HomeQuery" resultMap="IndustryResult">
+        SELECT i.industry_type AS industry, COUNT(*) AS count,
+               COALESCE(SUM(i.investment_amount),0)/10000 AS total_investment
+        FROM citms_investment_project i
+        <if test="enterpriseType != null and enterpriseType != ''">
+            LEFT JOIN citms_enterprise e ON i.company_name = e.enterprise_name
+        </if>
+        <where>
+            i.is_deleted = 0
+            <if test="enterpriseType != null and enterpriseType != ''">
+                AND e.enterprise_type = #{enterpriseType}
+            </if>
+        </where>
+        ${params.dataScope}
+        GROUP BY i.industry_type ORDER BY count DESC
+    </select>
+
+    <!-- 建设进度分布：progress_percent 独立"未录入"档（NULL） -->
+    <select id="selectConstructProgress" parameterType="com.ruoyi.citms.domain.HomeQuery" resultMap="ProgressResult">
+        SELECT
+            CASE WHEN c.progress_percent IS NULL THEN '未录入'
+                 WHEN c.progress_percent &lt; 25 THEN '0-25'
+                 WHEN c.progress_percent &lt; 50 THEN '25-50'
+                 WHEN c.progress_percent &lt; 75 THEN '50-75'
+                 WHEN c.progress_percent &lt; 100 THEN '75-100'
+                 ELSE '100' END AS progress_range,
+            COUNT(*) AS count
+        FROM citms_construction_project c
+        <where>
+            c.is_deleted = 0
+        </where>
+        ${params.dataScope}
+        GROUP BY progress_range ORDER BY progress_range
+    </select>
+
+    <!-- 土地用途结构（land_nature） -->
+    <select id="selectLandUsage" parameterType="com.ruoyi.citms.domain.HomeQuery" resultMap="LandDistResult">
+        SELECT l.land_nature AS category, COUNT(*) AS count,
+               COALESCE(SUM(l.land_area),0) AS total_value
+        FROM citms_land_transfer l
+        <where>
+            l.is_deleted = 0
+        </where>
+        ${params.dataScope}
+        GROUP BY l.land_nature ORDER BY count DESC
+    </select>
+
+</mapper>

@@ -40,6 +40,7 @@
 | P8 | 2026-09-14 | 数据中心 + 数据统计 + 首页看板（三库只读 / 9 统计端点 / KPI·图表·日历·待办） | 🔄 进行中 |
 | P8-2 收口 | 2026-09-15 | 统计模块重编译 + 非 admin 数据权限验收（9 端点 × 4 组 × 2 角色 = 72 例全绿）+ 修复 3 个「未运行即隐藏」缺陷 | ✅ 已完成 |
 | P8-2·权限与导出收口 | 2026-09-15 | taxDetail 双向权限隔离专项验证（构造双向数据 + 动态换部门）+ P8-1 三库导出端点实测 + 固化「自测通过即可推送分支」规则 | ✅ 已完成 |
+| P8-3 首页看板 | 2026-09-15 | 首页 4 端点（KPI/待办计数/待办日历/图表）+ dashboard 改造 + 5 分钟权限维度缓存 + 多表 @DataScope 拆分 + 56 例全量自测全绿 | ✅ 已完成 |
 
 ---
 
@@ -1259,3 +1260,53 @@ P4 章节原**整体缺失**于 `WORK_LOG.md` 正文——章节流从「P3-公�
 - **红线守住**：仅动 `com.ruoyi.citms` 范围内文件（本轮实际**未改任何 Java/XML**，因验证结论为「隔离已正确实现」）+ 文档 + 测试脚本；未碰 system/framework/common；未跑 p1_01；未合 master。
 - **遗留（转 P8-4 裁决）**：角色 `citms_viewer`(15)、`citms_reporter`(11)、`citms_auditor`(12) 未持 `citms:stat:*` → 这些角色访问统计端点为 403。若产品要求其可看统计，应在 P8-4 **显式补角色授权**（`sql/p8_01_*.sql`），**不得**通过放开 `taxDetail` 过滤条件来实现。
 - **下一步**：P8-3 首页看板（4 端点 + dashboard 改造），计划待用户确认后执行。
+
+---
+
+## P8-3 · 首页看板（2026-09-15）
+
+> 任务来源：用户指令「读 `docs/P8-3_首页看板_执行计划.md`，按计划开始执行 P8-3 编码」。
+> 执行方式：本会话直接编码（计划 §七 推荐项 a），按 3 项建议裁决执行（待办源=审核记录 / 4 张 KPI 卡 / 企业类型筛选）。
+
+### 完成事项
+
+- **后端 6 文件**（`com.ruoyi.citms` 内，只读）：
+  - `controller/HomeController.java`：4 端点 `GET /citms/home/{kpiCards,todoCount,todoCalendar,charts}`，`@RequiresPermissions("citms:home:view")`（6 角色已持有权，无需补授权）。
+  - `domain/HomeQuery.java`：`extends BaseEntity`（满足 @DataScope 首参），承载 `enterpriseType` + `userId`。
+  - `mapper/HomeMapper.java` + `resources/mapper/citms/HomeMapper.xml`：9 个只读 select，显式 `<resultMap>`，口径复用 P8-2（金额 /10000、X 轴 1-12 月、MySQL 5.7 无 CTE/窗口函数）。
+  - `service/IHomeService.java` + `service/impl/HomeServiceImpl.java`：per-alias 数据权限 + 5 分钟缓存。
+- **前端 2 文件**：
+  - `api/home.js`：4 个 get。
+  - `views/dashboard/index.vue`：保留欢迎区 + 模块入口；新增企业类型筛选、4 张 KPI 卡（招商/建设/土地/税务，金额万元）、3 个 ECharts 图（招商行业/建设进度/土地用途）、待办日历（1-12 月柱状）、我的待办（待审核/我的草稿/我被驳回）；**删除过时「当前为 P2 前端脚手架阶段」文案**；各图/待办均有空态文案。
+- **自测资产扩展**：`p8_final_verify.py` 新增 C 组 18 例（首页 4 端点），全量 **56 例全绿**。
+- **验收硬指标逐条达标**：
+  | 判据 | 证据 |
+  |---|---|
+  | 4 端点 200/code=0 | C1：8/8（admin+leader）|
+  | KPI=业务表自算 | C2：admin 招商 26/130.5、leader 4/12.3（=dept203 子树 SQL）|
+  | 企业类型筛选生效 | C3：PRIVATE=14 / STATE_OWNED=5 / 非法=全量 26 |
+  | 数据权限正确 | C4：无 403 / 无 Unknown column；leader < admin |
+  | **缓存不越权** | C5：admin 先→leader 后，leader PRIVATE=3=dept203 子树自算（非 admin 全量 14）|
+  | 图表有数据/日历完整 | C6：行业 7 / 进度 1 档 / 用途 3；日历 12 月、9 月=3 |
+  | 待办语义 | C7：待审核 admin=3 / leader=1 |
+  | 编译 | `mvn -o clean package -DskipTests` + `vite build` 通过 |
+
+### 遇到的问题与解决方案
+
+| 问题 | 原因 | 解决方案 |
+|------|------|----------|
+| leader1 `kpiCards`/`charts` 500 `Unknown column 'i.dept_id'` | 一个 `@DataScope` 只能生成**一个表别名**的过滤条件，而 KPI/图表跨 4 表（i/c/l/t） | 拆成 per-alias 方法（招商 i/建设 c/土地 l/税务 t），端点方法按序调用 |
+| 拆方法后仍 500（别名串号） | Spring AOP **自调用**不走代理，`@DataScope` 切面不触发，`params.dataScope` 残留上一个别名 | 端点方法经 `AopContext.currentProxy()` 调 per-alias 方法，且**每次调用传独立 `HomeQuery` 副本**（切面 clear+set 的是同一对象，共享会串号） |
+| 自测反复出现「旧结果」 | `start-all.sh` **端口已监听则跳过启动**（line 291），重编译后未真正重启，跑的是旧 jar + 旧内存缓存 | 每次自测前 `stop-all.sh` + `sleep` + `start-all.sh`；自测脚本本身幂等 |
+| 前端 `vite build` 报 `kpiCards already declared` | 计算属性名与导入的 API 函数 `kpiCards` 重名 | 计算属性改名 `kpiCardList` |
+| 「待审核」口径不一致 | 审核记录 `status='PENDING'`=3 vs 业务表 `audit_status='PENDING'`=5 | 按决策 2 以**审核记录为唯一待办源**，差异登记为数据一致性问题（不擅改测试数据） |
+
+### 结论 / 产出
+
+- **P8-3 状态：✅ 已完成** —— 4 端点 + dashboard 改造 + 5 分钟权限维度缓存 + 多表数据权限，56 例全量自测全绿。
+- **关键设计**：① 多表数据权限用「per-alias 方法 + AopContext 代理 + 独立 Query 副本」三件套解决（本项目 @DataScope 单别名的固有限制）；② 缓存 key = `端点|deptId|dataScope|enterpriseType`，实测 admin 先请求不会让 leader1 拿到全量（C5 硬指标通过）；③ 待办「待审核」以审核记录为唯一源，「待更新」= 我的草稿 + 我被驳回（业务表 `user_id` 跨 4 表）。
+- **新增/改动文件**：后端 6（HomeController/IHomeService/HomeServiceImpl/HomeMapper/HomeQuery/HomeMapper.xml）+ 前端 2（api/home.js、views/dashboard/index.vue）+ `p8_final_verify.py`（C 组 18 例）+ 任务书 §七 P8-3 行 + `WORK_LOG.md`（本段）。
+- **DB 变更**：**无**（纯只读，未改任何数据/DDL）。
+- **红线守住**：仅动 `com.ruoyi.citms` + 指定前端路径 + 文档 + 测试脚本；未碰 system/framework/common；未跑 p1_01；未合 master。
+- **遗留**：① 审核记录 vs 业务表「待审核」口径差异（3 vs 5）登记为数据一致性问题，转 P8-5 一致性自检处理；② 税务 KPI 无企业类型维度（`citms_tax_data` 无该列），仅数据权限过滤；③ 浏览器点通（判据 8）受本地模型无法读图限制，以「vite build 通过 + 4 端点数据实测 + DOM 为 SPA 壳」佐证，建议人工在浏览器过一遍首页→数据中心→统计→回首页。
+- **下一步**：P8-4 权限菜单（`citms_viewer/reporter/auditor` 补 `citms:stat:*` 授权决策 + 角色菜单收口）。
