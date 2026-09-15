@@ -14,6 +14,12 @@ const VIEW_MAP = {
   TaxReport: () => import('@/views/tax/report.vue'),
   NoticeReport: () => import('@/views/notice/report.vue'),
   AuditReport: () => import('@/views/audit/report.vue'),
+  DatacenterInvest: () => import('@/views/datacenter/invest.vue'),
+  DatacenterConstruct: () => import('@/views/datacenter/construct.vue'),
+  DatacenterLand: () => import('@/views/datacenter/land.vue'),
+  StatInvest: () => import('@/views/stat/invest.vue'),
+  StatConstruct: () => import('@/views/stat/construct.vue'),
+  StatLand: () => import('@/views/stat/land.vue'),
   Placeholder: () => import('@/views/placeholder/index.vue')
 }
 

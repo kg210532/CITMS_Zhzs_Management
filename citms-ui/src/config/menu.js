@@ -51,9 +51,9 @@ const MENU_TREE = [
         icon: 'Coin',
         type: 'M',
         children: [
-          { id: 2013, name: '招商数据中心', path: '/citms/datacenter/invest', icon: 'Flag', type: 'C', perms: 'citms:dc:invest' },
-          { id: 2014, name: '建设数据中心', path: '/citms/datacenter/construct', icon: 'OfficeBuilding', type: 'C', perms: 'citms:dc:construct' },
-          { id: 2015, name: '土地数据中心', path: '/citms/datacenter/land', icon: 'MapLocation', type: 'C', perms: 'citms:dc:land' }
+          { id: 2013, name: '招商数据中心', path: '/citms/datacenter/invest', icon: 'Flag', type: 'C', perms: 'citms:dc:invest', view: 'DatacenterInvest' },
+          { id: 2014, name: '建设数据中心', path: '/citms/datacenter/construct', icon: 'OfficeBuilding', type: 'C', perms: 'citms:dc:construct', view: 'DatacenterConstruct' },
+          { id: 2015, name: '土地数据中心', path: '/citms/datacenter/land', icon: 'MapLocation', type: 'C', perms: 'citms:dc:land', view: 'DatacenterLand' }
         ]
       },
       { id: 2016, name: '通知公告', path: '/citms/notice', icon: 'Bell', type: 'C', perms: 'citms:notice:list', view: 'NoticeReport' },
@@ -63,9 +63,9 @@ const MENU_TREE = [
         icon: 'TrendCharts',
         type: 'M',
         children: [
-          { id: 2018, name: '招商项目分析', path: '/citms/stat/invest', icon: 'Flag', type: 'C', perms: 'citms:stat:invest' },
-          { id: 2019, name: '建设项目分析', path: '/citms/stat/construct', icon: 'OfficeBuilding', type: 'C', perms: 'citms:stat:construct' },
-          { id: 2020, name: '土地出让分析', path: '/citms/stat/land', icon: 'MapLocation', type: 'C', perms: 'citms:stat:land' }
+          { id: 2018, name: '招商项目分析', path: '/citms/stat/invest', icon: 'Flag', type: 'C', perms: 'citms:stat:invest', view: 'StatInvest' },
+          { id: 2019, name: '建设项目分析', path: '/citms/stat/construct', icon: 'OfficeBuilding', type: 'C', perms: 'citms:stat:construct', view: 'StatConstruct' },
+          { id: 2020, name: '土地出让分析', path: '/citms/stat/land', icon: 'MapLocation', type: 'C', perms: 'citms:stat:land', view: 'StatLand' }
         ]
       },
       {
