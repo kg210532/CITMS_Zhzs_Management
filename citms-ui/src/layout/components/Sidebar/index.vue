@@ -25,10 +25,25 @@ import { useRoute } from 'vue-router'
 import SidebarItem from './Item.vue'
 import MENU_TREE from '@/config/menu'
 import { useAppStore } from '@/store/app'
+import { useUserStore } from '@/store/user'
 
 const appStore = useAppStore()
+const userStore = useUserStore()
 const route = useRoute()
-const menus = MENU_TREE
+
+// P8-4: 按权限过滤菜单树（无权限的菜单项不显示）
+function filterMenus(nodes) {
+  return nodes
+    .map((n) => {
+      if (n.perms && !userStore.hasPermi(n.perms)) return null
+      const children = n.children ? filterMenus(n.children) : undefined
+      // 父菜单：子项全部被过滤掉则隐藏自身
+      if (n.children && children && children.length === 0) return null
+      return { ...n, children }
+    })
+    .filter(Boolean)
+}
+const menus = computed(() => filterMenus(MENU_TREE))
 const activeMenu = computed(() => route.path)
 </script>
 

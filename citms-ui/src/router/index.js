@@ -1,9 +1,11 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import Login from '@/views/login/index.vue'
 import NotFound from '@/views/error/404.vue'
+import Forbidden from '@/views/error/403.vue'
 import Layout from '@/layout/index.vue'
 import { flattenContentMenus } from '@/config/menu'
 import { isAuthenticated } from '@/utils/auth'
+import { useUserStore } from '@/store/user'
 
 // 视图组件映射：P2 阶段仅首页为真实看板，其余业务/管理页统一占位（后续阶段替换）
 const VIEW_MAP = {
@@ -41,6 +43,7 @@ function buildLayoutRoute() {
 
 const routes = [
   { path: '/login', component: Login, meta: { title: '登录', public: true } },
+  { path: '/403', component: Forbidden, meta: { title: '403', public: true } },
   { path: '/404', component: NotFound, meta: { title: '404' } },
   { path: '/:pathMatch(.*)*', redirect: '/404' }
 ]
@@ -67,6 +70,11 @@ router.beforeEach((to, from, next) => {
   if (!dynamicAdded) {
     addDynamicRoutes()
     return next({ ...to, replace: true })
+  }
+  // P8-4: 权限守卫 — 路由 meta.perms 存在且当前角色未持有 → 403
+  const userStore = useUserStore()
+  if (to.meta && to.meta.perms && !userStore.hasPermi(to.meta.perms)) {
+    return next('/403')
   }
   next()
 })

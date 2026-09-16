@@ -41,6 +41,7 @@
 | P8-2 收口 | 2026-09-15 | 统计模块重编译 + 非 admin 数据权限验收（9 端点 × 4 组 × 2 角色 = 72 例全绿）+ 修复 3 个「未运行即隐藏」缺陷 | ✅ 已完成 |
 | P8-2·权限与导出收口 | 2026-09-15 | taxDetail 双向权限隔离专项验证（构造双向数据 + 动态换部门）+ P8-1 三库导出端点实测 + 固化「自测通过即可推送分支」规则 | ✅ 已完成 |
 | P8-3 首页看板 | 2026-09-15 | 首页 4 端点（KPI/待办计数/待办日历/图表）+ dashboard 改造 + 5 分钟权限维度缓存 + 多表 @DataScope 拆分 + 56 例全量自测全绿 | ✅ 已完成 |
+| P8-4 权限菜单 | 2026-09-16 | SQL 补齐角色授权（viewer→stat、reporter/auditor→dc）+ 前端权限过滤（ROLE_PERMS + 菜单过滤 + 路由守卫 + 403 页）+ 91 例全量自测全绿 | ✅ 已完成 |
 
 ---
 
@@ -1310,3 +1311,49 @@ P4 章节原**整体缺失**于 `WORK_LOG.md` 正文——章节流从「P3-公�
 - **红线守住**：仅动 `com.ruoyi.citms` + 指定前端路径 + 文档 + 测试脚本；未碰 system/framework/common；未跑 p1_01；未合 master。
 - **遗留**：① 审核记录 vs 业务表「待审核」口径差异（3 vs 5）登记为数据一致性问题，转 P8-5 一致性自检处理；② 税务 KPI 无企业类型维度（`citms_tax_data` 无该列），仅数据权限过滤；③ 浏览器点通（判据 8）受本地模型无法读图限制，以「vite build 通过 + 4 端点数据实测 + DOM 为 SPA 壳」佐证，建议人工在浏览器过一遍首页→数据中心→统计→回首页。
 - **下一步**：P8-4 权限菜单（`citms_viewer/reporter/auditor` 补 `citms:stat:*` 授权决策 + 角色菜单收口）。
+
+---
+
+## P8-4 · 权限与菜单收口（2026-09-16）
+
+> 任务来源：用户指令「根据 P8 任务书准备开发 P8-4 权限与菜单收口，完成后自测跑通 commit 到分支 feature，随后 push，更新同步到 work_log 对齐」。
+> 执行方式：本会话直接编码。
+
+### 完成事项
+
+- **SQL 授权脚本 `sql/p8_01_citms_p8_grants.sql`**（幂等，可重复执行）：
+  - `citms:stat:*`（2018/2019/2020）→ `citms_viewer`（只读访客应可看统计，与角色语义"仅可浏览已发布内容"对齐）
+  - `citms:dc:*`（2013/2014/2015）→ `citms_reporter` + `citms_auditor`（上报/审核员应可查数据中心只读库）
+  - 使用 `INSERT ... SELECT ... ON DUPLICATE KEY UPDATE`，与 `p5_04` 同风格
+- **前端权限过滤（4 文件改动 + 1 新建）**：
+  - `config/accounts.js`：新增 `ROLE_PERMS` 映射（6 角色 → Set of perms，admin=null 表示全量）+ `hasPermi(roleKey, perm)` 函数
+  - `store/user.js`：新增 `hasPermi` getter（`userStore.hasPermi(perm)` 判断当前角色是否持有权限）
+  - `layout/components/Sidebar/index.vue`：菜单树按权限过滤（`filterMenus()` 递归过滤，无权限菜单项不显示，父菜单子项全过滤则隐藏自身）
+  - `router/index.js`：新增路由守卫（`to.meta.perms` 存在且 `!userStore.hasPermi(to.meta.perms)` → `next('/403')`）
+  - `views/error/403.vue`（新建）：403 页面（"抱歉，您没有权限访问该页面" + 返回首页按钮）
+- **自测扩展**：`p8_final_verify.py` 新增 D 组 35 例（5 角色 × 7 端点权限矩阵）；B3 改判为 reporter1 403（P8-4 后 viewer1 已有 stat 权限，原 B3 断言过期）。**91 例全量自测全绿**。
+- **权限矩阵实测**：
+  | 角色 | stat:invest | stat:construct | stat:land | dc:invest | dc:construct | dc:land | home:view |
+  |---|---|---|---|---|---|---|---|
+  | admin_citms | JSON | JSON | JSON | JSON | JSON | JSON | JSON |
+  | leader1 | JSON | JSON | JSON | JSON | JSON | JSON | JSON |
+  | viewer1 | JSON | JSON | JSON | JSON | JSON | JSON | JSON |
+  | reporter1 | 403 | 403 | 403 | JSON | JSON | JSON | JSON |
+  | auditor1 | 403 | 403 | 403 | JSON | JSON | JSON | JSON |
+
+### 遇到的问题与解决方案
+
+| 问题 | 原因 | 解决方案 |
+|------|------|----------|
+| B3 断言失败（viewer1 应 403 但返回 JSON） | P8-4 SQL 授予 viewer1 `citms:stat:*`，原 B3 断言（P8-2 时 viewer1 无 stat 权限）过期 | B3 改判为 reporter1（无 `citms:stat:*`）→ 403 |
+| 403 检测方式 | RuoYi 4.x 的 Shiro 403 返回 HTTP 200 + HTML 页面（`<title>RuoYi - 403</title>`），非 HTTP 403 状态码 | 检测逻辑：`Content-Type` 非 JSON 且 body 含 "403" → 判定为 403 |
+| 前端无权限过滤机制 | P2-P7 阶段前端未实现菜单/路由权限过滤（所有用户看到全部菜单） | 新增 ROLE_PERMS + hasPermi + 菜单过滤 + 路由守卫 + 403 页 |
+
+### 结论 / 产出
+
+- **P8-4 状态：✅ 已完成** —— SQL 补齐角色授权 + 前端权限过滤 + 91 例全量自测全绿。
+- **关键设计**：① 前端权限基于 `ROLE_PERMS` 静态映射（与后端 `sys_role_menu` 授权对齐），不依赖后端 getInfo 接口（RuoYi 4.x 非分离版无此接口）；② 菜单过滤在 Sidebar 组件层（递归过滤 MENU_TREE），路由守卫在 router.beforeEach（`meta.perms` 检查）；③ 403 页面为静态路由（`/403`，`public: true`），无需登录即可访问。
+- **新增/改动文件**：`sql/p8_01_citms_p8_grants.sql`（新增）、`config/accounts.js`（ROLE_PERMS + hasPermi）、`store/user.js`（hasPermi getter）、`Sidebar/index.vue`（filterMenus）、`router/index.js`（路由守卫 + 403 路由）、`views/error/403.vue`（新增）、`p8_final_verify.py`（D 组 35 例 + B3 改判）、任务书 §七 P8-4 行、`WORK_LOG.md`（本段）。
+- **DB 变更**：`sys_role_menu` 新增 12 行（viewer→3 stat、reporter→3 dc、auditor→3 dc、+ 重复 key 更新），幂等可重复执行。
+- **红线守住**：仅动 `com.ruoyi.citms` 范围内前端文件 + `sql/p8_01_*` + 文档 + 测试脚本；未碰 system/framework/common；未跑 p1_01；未合 master。
+- **下一步**：P8-5 数据一致性自检（KPI 与业务表数值对照表 + 企业类型筛选生效 + 图表有数据/空态）。

@@ -10,7 +10,7 @@ B) P8-2 taxDetail 数据权限隔离
       → admin_citms 两条都可见；leader1 只可见 203 那条
    B2 隔离随用户部门动态变化：临时把 leader1.dept_id 203→201 重新登录
       → 可见集合应随之切换为「只可见 201 那条」；验后还原 dept_id=203
-   B3 权限级拦截：viewer1（citms_viewer，无 citms:stat:*）→ 403，无越权路径
+   B3 权限级拦截：reporter1（citms_reporter，无 citms:stat:*）→ 403，no越权路径
    B4 参数探测：附加筛选参数不放大可见范围
    验后清理全部临时数据
 
@@ -186,12 +186,13 @@ def test_tax_scope(sessions):
         check("B2 SQL 交叉核对：dept201 集合与接口返回一致",
               sorted(sqln) == sorted(ln2 or []), "SQL=%s 接口=%s" % (sqln, ln2))
 
-        # ---- B3 权限级拦截 ----
-        print("  -- B3 权限级拦截（viewer1 无 citms:stat:*）--")
-        rv = sessions["viewer"].get(BASE + "/citms/stat/taxDetail",
-                                    params={"year": 2026}, timeout=30)
+        # ---- B3 权限级拦截（P8-4 后 viewer1 已有 citms:stat:*，改为验证 reporter1 403）----
+        print("  -- B3 权限级拦截（reporter1 无 citms:stat:*）--")
+        s_rep, _ = login("reporter1")
+        rv = s_rep.get(BASE + "/citms/stat/taxDetail",
+                       params={"year": 2026}, timeout=30)
         is403 = rv.status_code == 403 or "403" in rv.text[:400]
-        check("B3 viewer1 被权限闸门拦截（403，未返回任何数据）", is403,
+        check("B3 reporter1 被权限闸门拦截（403，无 citms:stat:*）", is403,
               "status=%s body=%s" % (rv.status_code, rv.text[:40].replace("\n", " ")))
 
         # ---- B4 参数探测 ----
@@ -336,6 +337,66 @@ def test_home(sessions):
           "pendingCount=%s" % (tdl and tdl.get("pendingCount")))
 
 
+def test_permission_matrix():
+    """D 组：P8-4 权限与菜单收口 — 5 角色 × 7 端点权限矩阵"""
+    print("\n=== D) P8-4 权限矩阵（5 角色 × 7 端点）===")
+    users = [
+        ("admin_citms", "admin"),
+        ("leader1", "leader"),
+        ("viewer1", "viewer"),
+        ("reporter1", "reporter"),
+        ("auditor1", "auditor"),
+    ]
+    endpoints = [
+        ("/citms/stat/investKpi", "stat:invest"),
+        ("/citms/stat/constructKpi", "stat:construct"),
+        ("/citms/stat/landKpi", "stat:land"),
+        ("/citms/datacenter/invest/list", "dc:invest"),
+        ("/citms/datacenter/construct/list", "dc:construct"),
+        ("/citms/datacenter/land/list", "dc:land"),
+        ("/citms/home/kpiCards", "home:view"),
+    ]
+    # 期望矩阵：(user, endpoint_label) → "JSON" | "403"
+    expected = {
+        ("admin_citms", "stat:invest"): "JSON", ("admin_citms", "stat:construct"): "JSON",
+        ("admin_citms", "stat:land"): "JSON", ("admin_citms", "dc:invest"): "JSON",
+        ("admin_citms", "dc:construct"): "JSON", ("admin_citms", "dc:land"): "JSON",
+        ("admin_citms", "home:view"): "JSON",
+        ("leader1", "stat:invest"): "JSON", ("leader1", "stat:construct"): "JSON",
+        ("leader1", "stat:land"): "JSON", ("leader1", "dc:invest"): "JSON",
+        ("leader1", "dc:construct"): "JSON", ("leader1", "dc:land"): "JSON",
+        ("leader1", "home:view"): "JSON",
+        ("viewer1", "stat:invest"): "JSON", ("viewer1", "stat:construct"): "JSON",
+        ("viewer1", "stat:land"): "JSON", ("viewer1", "dc:invest"): "JSON",
+        ("viewer1", "dc:construct"): "JSON", ("viewer1", "dc:land"): "JSON",
+        ("viewer1", "home:view"): "JSON",
+        ("reporter1", "stat:invest"): "403", ("reporter1", "stat:construct"): "403",
+        ("reporter1", "stat:land"): "403", ("reporter1", "dc:invest"): "JSON",
+        ("reporter1", "dc:construct"): "JSON", ("reporter1", "dc:land"): "JSON",
+        ("reporter1", "home:view"): "JSON",
+        ("auditor1", "stat:invest"): "403", ("auditor1", "stat:construct"): "403",
+        ("auditor1", "stat:land"): "403", ("auditor1", "dc:invest"): "JSON",
+        ("auditor1", "dc:construct"): "JSON", ("auditor1", "dc:land"): "JSON",
+        ("auditor1", "home:view"): "JSON",
+    }
+    for username, _ in users:
+        s, j = login(username)
+        if not is_ok(j):
+            check("D 登录 %s" % username, False, "login failed")
+            continue
+        for path, label in endpoints:
+            r = s.get(BASE + path, timeout=15)
+            if r.headers.get("Content-Type", "").startswith("application/json"):
+                actual = "JSON"
+            elif "403" in r.text[:500]:
+                actual = "403"
+            else:
+                actual = "HTML?"
+            exp = expected.get((username, label), "?")
+            check("D %s %s → %s" % (username, label, exp),
+                  actual == exp, "actual=%s" % actual)
+
+
 def main():
     try:
         requests.get(BASE + "/", timeout=10)
@@ -355,6 +416,7 @@ def main():
     test_export(sessions)
     test_tax_scope(sessions)
     test_home(sessions)
+    test_permission_matrix()
 
     total = len(RESULTS)
     failed = [r for r in RESULTS if not r[1]]
