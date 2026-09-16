@@ -42,6 +42,7 @@
 | P8-2·权限与导出收口 | 2026-09-15 | taxDetail 双向权限隔离专项验证（构造双向数据 + 动态换部门）+ P8-1 三库导出端点实测 + 固化「自测通过即可推送分支」规则 | ✅ 已完成 |
 | P8-3 首页看板 | 2026-09-15 | 首页 4 端点（KPI/待办计数/待办日历/图表）+ dashboard 改造 + 5 分钟权限维度缓存 + 多表 @DataScope 拆分 + 56 例全量自测全绿 | ✅ 已完成 |
 | P8-4 权限菜单 | 2026-09-16 | SQL 补齐角色授权（viewer→stat、reporter/auditor→dc）+ 前端权限过滤（ROLE_PERMS + 菜单过滤 + 路由守卫 + 403 页）+ 91 例全量自测全绿 | ✅ 已完成 |
+| P8-5 一致性自检 | 2026-09-16 | 数据一致性自检（验收核心）：KPI=业务表直接 SQL（9 端点+首页 4 卡，无参&PRIVATE 双口径）+ 企业类型筛选生效 + 图表有数据/空态；新增 `p85_consistency_check.py`（E 组 43 例）挂入全量自测，134 例全绿 + 对照表入任务书 §七.2 | ✅ 已完成 |
 
 ---
 
@@ -1357,3 +1358,34 @@ P4 章节原**整体缺失**于 `WORK_LOG.md` 正文——章节流从「P3-公�
 - **DB 变更**：`sys_role_menu` 新增 12 行（viewer→3 stat、reporter→3 dc、auditor→3 dc、+ 重复 key 更新），幂等可重复执行。
 - **红线守住**：仅动 `com.ruoyi.citms` 范围内前端文件 + `sql/p8_01_*` + 文档 + 测试脚本；未碰 system/framework/common；未跑 p1_01；未合 master。
 - **下一步**：P8-5 数据一致性自检（KPI 与业务表数值对照表 + 企业类型筛选生效 + 图表有数据/空态）。
+
+## P8-5 阶段 · 数据一致性自检（2026-09-16）— 验收核心
+
+> 执行方式：本会话直接编码自检脚本并跑全量自测。
+> 目标：证明「统计/首页的数」与「业务库里的数」永远一致（P8 只读铁律的验收）。
+
+### 完成事项
+
+- **新增自检脚本 `p85_consistency_check.py`**（E 组 43 例），并挂入 `p8_final_verify.py` 作为 E 组（结果并入主 RESULTS 计数）：
+  - **E1 KPI 与业务表对得上**：9 个统计端点 + 首页 4 KPI 卡，`admin_citms`（scope=1 全量）接口值 = 直接业务表 `SELECT COUNT/SUM`，覆盖「无参」与「enterpriseType=PRIVATE」双口径。
+  - **E2 切换企业类型筛选生效**：PRIVATE 下 招商 26→14 / 建设 20→10 / 土地 20→12 / 首页 KPI 26→14，均 = SQL 自算。
+  - **E3 每个图表有数据**：首页 3 图非空（招商行业 7 项 / 建设进度 1 项 + emptyHint / 土地用途 3 项）+ 招商/土地趋势各 12 行完整轴；建设进度空档给明确 `emptyHint` 而非白屏。
+- **趋势骨架核对**：investTrend Σ签约额=110.2、landTrend Σ成交额=8.01，均 = 全年聚合（月份骨架补 0 后求和）。
+- **全量自测 134 例全绿**（A 导出 12 + B taxDetail 隔离 14 + C 首页 18 + D 权限矩阵 35 + E 一致性 43 + 登录/杂项），失败 0。
+- 核对 SQL 与 `StatMapper.xml` 同口径（金额 ÷10000、`is_deleted=0`、企业类型 JOIN 路径一致）；对照表已写入任务书 §七.2。
+
+### 遇到的问题与解决方案
+
+| 问题 | 原因 | 解决方案 |
+|------|------|----------|
+| 登录报「验证码错误」code=500 | 后端未加 `--no-captcha`，E2E 无验证码无法登录 | `stop-all.sh && start-all.sh --no-captcha` 重启后端 |
+| 后端未反映 P8-4 授权 | `start-all.sh` 端口已监听则跳过启动 | 每次自测前 `stop-all && sleep 3 && start-all --no-captcha` |
+| E 组未并入主计数 | `p85_consistency_check.RESULTS` 独立于 `p8_final_verify.RESULTS` | `run_p85` 增加 `result_sink` 参数，import 时传入父 `RESULTS` 合并计数（134） |
+
+### 结论 / 产出
+
+- **P8-5 状态：✅ 已完成** —— 三条验收核心全部通过（KPI=业务表 / 筛选生效 / 图表有数据），43 例自检 + 134 例全量自测全绿。
+- **核对依据（实测）**：`admin_citms` 全量口径下 9 统计端点 + 首页 4 KPI 卡无参 & PRIVATE 双口径全部等于直接 `SELECT COUNT/SUM`；切换企业类型筛选后数值随之变化且仍等于 SQL；所有图表有数据、空档有提示。
+- **新增/改动文件**：`p85_consistency_check.py`（新增）、`p8_final_verify.py`（挂 E 组 + 对照表输出）、任务书 §七 P8-5 行 + §七.2 对照表、`WORK_LOG.md`（本段）。
+- **红线守住**：仅动测试脚本 + 文档；未改任何后端/前端业务代码；未碰 system/framework/common；未跑 p1_01；未合 master。
+- **下一步**：P8-6 质量门禁（mvn clean package + vite build + e2e 全绿 + 红线核对 + 浏览器全链路 + 打 tag `v0.9-P8-datacenter`）。

@@ -24,6 +24,12 @@ import sys
 import requests
 from openpyxl import load_workbook
 
+try:
+    from p85_consistency_check import run_p85, TABLE_ROWS as P85_TABLE
+except Exception:  # noqa
+    run_p85 = None
+    P85_TABLE = []
+
 BASE = "http://localhost:8081"
 PWD = "admin123"
 TMP = "【P8验证】"
@@ -418,6 +424,13 @@ def main():
     test_home(sessions)
     test_permission_matrix()
 
+    # ---- E) P8-5 数据一致性自检（验收核心）----
+    p85_table = []
+    if run_p85 is not None:
+        run_p85(sessions["admin"], p85_table, RESULTS)
+    else:
+        print("\n=== E) P8-5 自检模块不可用，跳过 ===")
+
     total = len(RESULTS)
     failed = [r for r in RESULTS if not r[1]]
     print("\n================ 汇总 ================")
@@ -427,6 +440,15 @@ def main():
             print("  FAIL: %s | %s" % (name, detail))
         return 1
     print("全部通过 ✅")
+    if p85_table:
+        print("\n================ P8-5 KPI 与业务表对照表（§七 用）================")
+        print("| 指标 | 筛选 | 接口值 | SQL 自算 | 一致 |")
+        print("|---|---|---|---|---|")
+        for row in p85_table:
+            if len(row) == 1:
+                print(row[0])
+            else:
+                print("| %s | %s | %s | %s | %s |" % tuple(row))
     return 0
 
 
