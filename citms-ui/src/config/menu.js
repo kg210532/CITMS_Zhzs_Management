@@ -63,7 +63,8 @@ const MENU_TREE = [
         type: 'M',
         children: [
           { id: 2029, name: '公告管理', path: '/citms/notice', icon: 'Bell', type: 'C', perms: 'citms:notice:list', view: 'NoticeReport' },
-          { id: 2030, name: '公告类型', path: '/citms/notice/type', icon: 'Collection', type: 'C', perms: 'citms:notice:type', view: 'NoticeType' }
+          { id: 2030, name: '公告类型', path: '/citms/notice/type', icon: 'Collection', type: 'C', perms: 'citms:notice:type', view: 'NoticeType' },
+          { id: 2031, name: '消息中心', path: '/citms/message', icon: 'ChatDotSquare', type: 'C', perms: 'citms:message:list', view: 'MessageCenter' }
         ]
       },
       {

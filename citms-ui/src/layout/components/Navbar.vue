@@ -11,6 +11,7 @@
     </div>
     <div class="citms-navbar__right">
       <RoleSwitch />
+      <MessageBell />
       <el-dropdown class="citms-navbar__user" @command="onCommand">
         <span class="user-trigger">
           <el-avatar :size="30" class="user-avatar">{{ avatarText }}</el-avatar>
@@ -34,6 +35,7 @@ import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import RoleSwitch from './RoleSwitch.vue'
+import MessageBell from './MessageBell.vue'
 import { useAppStore } from '@/store/app'
 import { useUserStore } from '@/store/user'
 

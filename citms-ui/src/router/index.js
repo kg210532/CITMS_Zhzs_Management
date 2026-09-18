@@ -16,6 +16,7 @@ const VIEW_MAP = {
   TaxReport: () => import('@/views/tax/report.vue'),
   NoticeReport: () => import('@/views/notice/report.vue'),
   NoticeType: () => import('@/views/notice/type.vue'),
+  MessageCenter: () => import('@/views/message/index.vue'),
   AuditReport: () => import('@/views/audit/report.vue'),
   DatacenterInvest: () => import('@/views/datacenter/invest.vue'),
   DatacenterConstruct: () => import('@/views/datacenter/construct.vue'),

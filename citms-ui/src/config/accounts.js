@@ -33,6 +33,7 @@ const ROLE_PERMS = {
     'citms:tax:list','citms:tax:report',
     'citms:notice:list','citms:notice:report','citms:notice:type',
     'citms:attachment:list','citms:attachment:report',
+    'citms:message:list','citms:message:read',
     'citms:home:view',
     'citms:dc:invest','citms:dc:construct','citms:dc:land'
   ]),
@@ -44,6 +45,7 @@ const ROLE_PERMS = {
     'citms:audit:list','citms:audit:report',
     'citms:notice:list','citms:notice:report','citms:notice:type',
     'citms:attachment:list','citms:attachment:report',
+    'citms:message:list','citms:message:read',
     'citms:home:view',
     'citms:dc:invest','citms:dc:construct','citms:dc:land'
   ]),
@@ -51,6 +53,7 @@ const ROLE_PERMS = {
     'citms:invest:list','citms:construct:list','citms:land:list',
     'citms:tax:list',
     'citms:attachment:list',
+    'citms:message:list','citms:message:read',
     'citms:home:view',
     'citms:dc:invest','citms:dc:construct','citms:dc:land',
     'citms:stat:invest','citms:stat:construct','citms:stat:land'
@@ -61,6 +64,7 @@ const ROLE_PERMS = {
     'citms:audit:list','citms:audit:report',
     'citms:notice:list',
     'citms:attachment:list',
+    'citms:message:list','citms:message:read',
     'citms:home:view',
     'citms:dc:invest','citms:dc:construct','citms:dc:land',
     'citms:stat:invest','citms:stat:construct','citms:stat:land'
@@ -70,6 +74,7 @@ const ROLE_PERMS = {
     'citms:tax:list',
     'citms:notice:list',
     'citms:attachment:list',
+    'citms:message:list','citms:message:read',
     'citms:home:view',
     'citms:dc:invest','citms:dc:construct','citms:dc:land',
     'citms:stat:invest','citms:stat:construct','citms:stat:land'
