@@ -1,7 +1,10 @@
 package com.ruoyi.citms.service.impl;
 
+import java.util.Arrays;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import com.ruoyi.common.annotation.DataScope;
@@ -28,6 +31,18 @@ import com.ruoyi.citms.service.IAttachmentService;
 @Service
 public class AttachmentServiceImpl implements IAttachmentService
 {
+    /** CITMS 附件上传白名单（比 RuoYi 全局列表更严格：排除 html/htm 防 XSS） */
+    private static final Set<String> ALLOWED_EXTENSIONS = new HashSet<>(Arrays.asList(
+            "bmp", "gif", "jpg", "jpeg", "png",
+            "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt",
+            "rar", "zip", "gz", "bz2",
+            "mp4", "avi", "rmvb",
+            "pdf"
+    ));
+
+    /** 单文件最大 10MB（与 Spring multipart max-file-size 一致） */
+    private static final long MAX_FILE_SIZE = 10 * 1024 * 1024L;
+
     @Autowired
     private AttachmentMapper attachmentMapper;
 
@@ -71,6 +86,8 @@ public class AttachmentServiceImpl implements IAttachmentService
     @Override
     public int insertAttachment(Attachment attachment)
     {
+        validateAttachment(attachment);
+
         String loginName = ShiroUtils.getLoginName();
         Date now = new Date();
         attachment.setCreateBy(loginName);
@@ -95,7 +112,7 @@ public class AttachmentServiceImpl implements IAttachmentService
         // P1 旧列补齐（方案 A 保留旧结构，三列均为 NOT NULL，不写则 INSERT 失败）：
         // ① attachment_id —— 业务唯一标识（UNIQUE uk_attach_id，varchar(32)）
         //    必须用 fastSimpleUUID()：去横线 32 位，恰好填满列宽；
-        //    fastUUID() 为带横线 36 位，会触发 Data too long 截断错误
+        //    fastUUID() 为带横线 36 位，会 trigger Data too long 截断 error
         if (StringUtils.isEmpty(attachment.getAttachmentId()))
         {
             attachment.setAttachmentId(IdUtils.fastSimpleUUID());
@@ -112,6 +129,28 @@ public class AttachmentServiceImpl implements IAttachmentService
             attachment.setUploaderId(userId);
         }
         return attachmentMapper.insertAttachment(attachment);
+    }
+
+    /** P9-3 附件上传校验：文件类型白名单 + 文件大小上限 */
+    private void validateAttachment(Attachment attachment)
+    {
+        if (StringUtils.isEmpty(attachment.getFileName()))
+        {
+            throw new ServiceException("文件名不能为空");
+        }
+        if (StringUtils.isEmpty(attachment.getFilePath()))
+        {
+            throw new ServiceException("文件路径不能为空");
+        }
+        String ext = FileTypeUtils.getFileType(attachment.getFileName());
+        if (StringUtils.isEmpty(ext) || !ALLOWED_EXTENSIONS.contains(ext.toLowerCase()))
+        {
+            throw new ServiceException("不支持的文件类型：" + ext + "（允许：" + String.join("/", ALLOWED_EXTENSIONS) + "）");
+        }
+        if (attachment.getFileSize() != null && attachment.getFileSize() > MAX_FILE_SIZE)
+        {
+            throw new ServiceException("文件大小超过限制（最大 10MB）");
+        }
     }
 
     @Override
