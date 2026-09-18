@@ -31,7 +31,7 @@ const ROLE_PERMS = {
     'citms:construct:list','citms:construct:report','citms:construct:verify',
     'citms:land:list','citms:land:report','citms:land:verify',
     'citms:tax:list','citms:tax:report',
-    'citms:notice:list','citms:notice:report',
+    'citms:notice:list','citms:notice:report','citms:notice:type',
     'citms:attachment:list','citms:attachment:report',
     'citms:home:view',
     'citms:dc:invest','citms:dc:construct','citms:dc:land'
@@ -42,7 +42,7 @@ const ROLE_PERMS = {
     'citms:land:list','citms:land:report','citms:land:verify',
     'citms:tax:list','citms:tax:report',
     'citms:audit:list','citms:audit:report',
-    'citms:notice:list','citms:notice:report',
+    'citms:notice:list','citms:notice:report','citms:notice:type',
     'citms:attachment:list','citms:attachment:report',
     'citms:home:view',
     'citms:dc:invest','citms:dc:construct','citms:dc:land'

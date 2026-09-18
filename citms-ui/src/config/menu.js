@@ -56,7 +56,16 @@ const MENU_TREE = [
           { id: 2015, name: '土地数据中心', path: '/citms/datacenter/land', icon: 'MapLocation', type: 'C', perms: 'citms:dc:land', view: 'DatacenterLand' }
         ]
       },
-      { id: 2016, name: '通知公告', path: '/citms/notice', icon: 'Bell', type: 'C', perms: 'citms:notice:list', view: 'NoticeReport' },
+      {
+        id: 2016,
+        name: '通知公告',
+        icon: 'Bell',
+        type: 'M',
+        children: [
+          { id: 2029, name: '公告管理', path: '/citms/notice', icon: 'Bell', type: 'C', perms: 'citms:notice:list', view: 'NoticeReport' },
+          { id: 2030, name: '公告类型', path: '/citms/notice/type', icon: 'Collection', type: 'C', perms: 'citms:notice:type', view: 'NoticeType' }
+        ]
+      },
       {
         id: 2017,
         name: '数据统计',

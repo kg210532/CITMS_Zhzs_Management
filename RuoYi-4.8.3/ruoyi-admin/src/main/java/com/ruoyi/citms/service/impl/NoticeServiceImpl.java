@@ -7,13 +7,17 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import com.ruoyi.common.annotation.DataScope;
 import com.ruoyi.common.exception.ServiceException;
+import com.ruoyi.common.core.domain.entity.SysDictData;
 import com.ruoyi.common.core.text.Convert;
+import com.ruoyi.common.utils.DateUtils;
 import com.ruoyi.common.utils.ShiroUtils;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.citms.domain.Notice;
 import com.ruoyi.citms.mapper.NoticeMapper;
 import com.ruoyi.citms.service.INoticeService;
 import com.ruoyi.citms.util.HtmlSanitizer;
+import com.ruoyi.system.mapper.SysDictDataMapper;
+import com.ruoyi.system.service.ISysDictDataService;
 
 /**
  * 通知公告 业务实现（CITMS）
@@ -23,8 +27,17 @@ import com.ruoyi.citms.util.HtmlSanitizer;
 @Service
 public class NoticeServiceImpl implements INoticeService
 {
+    /** 公告类型字典编码（固定，不可改） */
+    private static final String NOTICE_TYPE_DICT = "citms_notice_type";
+
     @Autowired
     private NoticeMapper noticeMapper;
+
+    @Autowired
+    private ISysDictDataService dictDataService;
+
+    @Autowired
+    private SysDictDataMapper dictDataMapper;
 
     @Override
     @DataScope(deptAlias = "i", userAlias = "i")
@@ -169,5 +182,104 @@ public class NoticeServiceImpl implements INoticeService
         existing.setUpdateBy(loginName);
         existing.setUpdateTime(new Date());
         return noticeMapper.updateNotice(existing);
+    }
+
+    // ==================== 公告类型管理（字典 citms_notice_type） ====================
+
+    @Override
+    public List<SysDictData> selectNoticeTypeList()
+    {
+        SysDictData query = new SysDictData();
+        query.setDictType(NOTICE_TYPE_DICT);
+        return dictDataService.selectDictDataList(query);
+    }
+
+    @Override
+    public int insertNoticeType(SysDictData dictData)
+    {
+        if (StringUtils.isEmpty(dictData.getDictLabel()))
+        {
+            throw new ServiceException("类型名称不能为空");
+        }
+        if (StringUtils.isEmpty(dictData.getDictValue()))
+        {
+            throw new ServiceException("类型编码不能为空");
+        }
+        // 编码唯一性校验
+        for (SysDictData d : selectNoticeTypeList())
+        {
+            if (dictData.getDictValue().equals(d.getDictValue()))
+            {
+                throw new ServiceException("类型编码已存在：" + dictData.getDictValue());
+            }
+        }
+        String loginName = ShiroUtils.getLoginName();
+        Date now = DateUtils.getNowDate();
+        dictData.setDictType(NOTICE_TYPE_DICT);
+        dictData.setStatus("0");
+        if (StringUtils.isEmpty(dictData.getIsDefault()))
+        {
+            dictData.setIsDefault("N");
+        }
+        if (dictData.getDictSort() == null)
+        {
+            dictData.setDictSort(99L);
+        }
+        dictData.setCreateBy(loginName);
+        dictData.setCreateTime(now);
+        dictData.setUpdateBy(loginName);
+        dictData.setUpdateTime(now);
+        dictData.setRemark("P9-1 公告类型管理新增");
+        return dictDataService.insertDictData(dictData);
+    }
+
+    @Override
+    public int updateNoticeType(SysDictData dictData)
+    {
+        if (dictData.getDictCode() == null)
+        {
+            throw new ServiceException("缺少 dictCode");
+        }
+        SysDictData existing = dictDataService.selectDictDataById(dictData.getDictCode());
+        if (existing == null || !NOTICE_TYPE_DICT.equals(existing.getDictType()))
+        {
+            throw new ServiceException("公告类型不存在或不属于本字典");
+        }
+        // 锁定 dictType / dictValue，仅允许改展示属性
+        existing.setDictLabel(dictData.getDictLabel());
+        if (dictData.getDictSort() != null)
+        {
+            existing.setDictSort(dictData.getDictSort());
+        }
+        if (dictData.getListClass() != null)
+        {
+            existing.setListClass(dictData.getListClass());
+        }
+        if (dictData.getIsDefault() != null)
+        {
+            existing.setIsDefault(dictData.getIsDefault());
+        }
+        existing.setUpdateBy(ShiroUtils.getLoginName());
+        existing.setUpdateTime(DateUtils.getNowDate());
+        return dictDataService.updateDictData(existing);
+    }
+
+    @Override
+    public int deleteNoticeType(Long dictCode)
+    {
+        SysDictData existing = dictDataService.selectDictDataById(dictCode);
+        if (existing == null || !NOTICE_TYPE_DICT.equals(existing.getDictType()))
+        {
+            throw new ServiceException("公告类型不存在或不属于本字典");
+        }
+        // 引用检查：已有公告使用该类型则拒绝删除（直接查 Mapper 绕过 @DataScope）
+        Notice query = new Notice();
+        query.setNoticeType(existing.getDictValue());
+        List<Notice> used = noticeMapper.selectNoticeList(query);
+        if (used != null && !used.isEmpty())
+        {
+            throw new ServiceException("该类型已被 " + used.size() + " 条公告引用，不能删除");
+        }
+        return dictDataMapper.deleteDictDataById(dictCode);
     }
 }
