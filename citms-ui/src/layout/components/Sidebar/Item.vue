@@ -12,6 +12,11 @@
   </el-menu-item>
 </template>
 
+<script>
+// 递归组件必须显式声明 name（<script setup> 无文件名推断）
+export default { name: 'SidebarItem' }
+</script>
+
 <script setup>
 defineProps({
   item: { type: Object, required: true }

@@ -6,6 +6,7 @@
           <span>附件管理</span>
           <div>
             <el-upload
+              v-if="canReport"
               ref="uploadRef"
               :action="uploadAction"
               :headers="uploadHeaders"
@@ -61,7 +62,7 @@
           <template #default="{ row }">
             <el-button type="primary" link size="small" @click="onDownload(row)">下载</el-button>
             <el-button
-              v-if="canRemove"
+              v-if="canReport"
               type="danger"
               link
               size="small"
@@ -122,10 +123,7 @@ function formatSize(bytes) {
   return (bytes / 1024 / 1024).toFixed(1) + ' MB'
 }
 
-const canRemove = computed(() => {
-  const perms = userStore.permissions || []
-  return perms.includes('citms:attachment:report')
-})
+const canReport = computed(() => userStore.hasPermi('citms:attachment:report'))
 
 const uploadAction = computed(() => API_BASE + '/common/upload')
 const uploadHeaders = computed(() => ({

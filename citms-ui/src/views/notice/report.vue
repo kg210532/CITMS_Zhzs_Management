@@ -29,8 +29,8 @@
         <div class="table-card__head">
           <span class="table-card__title">通知公告列表</span>
           <div class="table-card__tools">
-            <el-button type="primary" @click="handleAdd">新增</el-button>
-            <el-button @click="handleExport">导出</el-button>
+            <el-button v-if="canReport" type="primary" @click="handleAdd">新增</el-button>
+            <el-button v-if="canReport" @click="handleExport">导出</el-button>
           </div>
         </div>
       </template>
@@ -50,10 +50,10 @@
         <el-table-column label="操作" width="240" fixed="right" align="center">
           <template #default="{ row }">
             <el-button link type="info" @click="handlePreview(row)">预览</el-button>
-            <el-button link type="primary" @click="handleEdit(row)">编辑</el-button>
-            <el-button link type="success" v-if="row.status !== 'PUBLISHED'" @click="handlePublish(row)">发布</el-button>
-            <el-button link type="warning" v-if="row.status === 'PUBLISHED'" @click="handleWithdraw(row)">撤回</el-button>
-            <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
+            <el-button v-if="canReport" link type="primary" @click="handleEdit(row)">编辑</el-button>
+            <el-button v-if="canReport && row.status !== 'PUBLISHED'" link type="success" @click="handlePublish(row)">发布</el-button>
+            <el-button v-if="canReport && row.status === 'PUBLISHED'" link type="warning" @click="handleWithdraw(row)">撤回</el-button>
+            <el-button v-if="canReport" link type="danger" @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -132,12 +132,16 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useDict } from '@/composables/useDict'
+import { useUserStore } from '@/store/user'
 import { listNotice, getNotice, addNotice, editNotice, removeNotice, publishNotice, withdrawNotice, exportNotice } from '@/api/notice'
 import { Editor, Toolbar } from '@wangeditor/editor-for-vue'
 import '@wangeditor/editor/dist/css/style.css'
+
+const userStore = useUserStore()
+const canReport = computed(() => userStore.hasPermi('citms:notice:report'))
 
 const { citms_notice_type, citms_notice_status } = useDict('citms_notice_type', 'citms_notice_status')
 

@@ -11,13 +11,16 @@ import { onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Bell } from '@element-plus/icons-vue'
 import { useMessageStore } from '@/store/message'
+import { useUserStore } from '@/store/user'
 
 const msgStore = useMessageStore()
+const userStore = useUserStore()
 const router = useRouter()
 
 let timer = null
 
 onMounted(() => {
+  if (!userStore.hasPermi('citms:message:list')) return
   msgStore.refresh()
   timer = setInterval(() => msgStore.refresh(), 30000)
 })

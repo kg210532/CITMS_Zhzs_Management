@@ -49,9 +49,9 @@
         </el-table-column>
         <el-table-column label="操作" width="180" align="center">
           <template #default="{ row }">
-            <el-button type="primary" link size="small" @click="showDetail(row)">详情</el-button>
-            <el-button v-if="row.restoreStatus === 'RESTORABLE'" type="success" link size="small" @click="onRestore(row)">恢复</el-button>
-            <el-button type="danger" link size="small" @click="onPurge(row)">彻底删除</el-button>
+            <el-button v-if="canQuery" type="primary" link size="small" @click="showDetail(row)">详情</el-button>
+            <el-button v-if="canRestore && row.restoreStatus === 'RESTORABLE'" type="success" link size="small" @click="onRestore(row)">恢复</el-button>
+            <el-button v-if="canPurge" type="danger" link size="small" @click="onPurge(row)">彻底删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -85,6 +85,12 @@
 import { ref, reactive, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { listRecycle, getRecycle, restoreRecycle, purgeRecycle } from '@/api/recycle'
+import { useUserStore } from '@/store/user'
+
+const userStore = useUserStore()
+const canQuery = computed(() => userStore.hasPermi('citms:recycle:query'))
+const canRestore = computed(() => userStore.hasPermi('citms:recycle:restore'))
+const canPurge = computed(() => userStore.hasPermi('citms:recycle:purge'))
 
 const loading = ref(false)
 const list = ref([])

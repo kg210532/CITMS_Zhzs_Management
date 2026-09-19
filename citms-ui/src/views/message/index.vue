@@ -5,7 +5,7 @@
         <div class="card-header">
           <span>消息中心</span>
           <div>
-            <el-button type="primary" link :disabled="!hasUnread" @click="onReadAll">
+            <el-button v-if="canRead" type="primary" link :disabled="!hasUnread" @click="onReadAll">
               全部已读
             </el-button>
             <el-button type="primary" link @click="loadList">刷新</el-button>
@@ -37,7 +37,7 @@
         <el-table-column label="操作" width="90" align="center">
           <template #default="{ row }">
             <el-button
-              v-if="row.isRead !== 1"
+              v-if="canRead && row.isRead !== 1"
               type="primary"
               link
               size="small"
@@ -66,8 +66,11 @@
 import { ref, computed, onMounted } from 'vue'
 import { listMessage, markRead as markReadApi, markAllRead as markAllReadApi } from '@/api/message'
 import { useMessageStore } from '@/store/message'
+import { useUserStore } from '@/store/user'
 import { ElMessage } from 'element-plus'
 
+const userStore = useUserStore()
+const canRead = computed(() => userStore.hasPermi('citms:message:read'))
 const msgStore = useMessageStore()
 
 const loading = ref(false)

@@ -18,6 +18,7 @@ const VIEW_MAP = {
   NoticeType: () => import('@/views/notice/type.vue'),
   MessageCenter: () => import('@/views/message/index.vue'),
   FileManager: () => import('@/views/file/index.vue'),
+  RecycleBin: () => import('@/views/recycle/index.vue'),
   AuditReport: () => import('@/views/audit/report.vue'),
   DatacenterInvest: () => import('@/views/datacenter/invest.vue'),
   DatacenterConstruct: () => import('@/views/datacenter/construct.vue'),

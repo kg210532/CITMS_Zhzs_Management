@@ -5,7 +5,7 @@
         <div class="table-card__head">
           <span class="table-card__title">公告类型管理</span>
           <div class="table-card__tools">
-            <el-button type="primary" @click="handleAdd">新增类型</el-button>
+            <el-button v-if="canManage" type="primary" @click="handleAdd">新增类型</el-button>
           </div>
         </div>
       </template>
@@ -28,8 +28,8 @@
         <el-table-column prop="remark" label="备注" min-width="160" show-overflow-tooltip />
         <el-table-column label="操作" width="160" fixed="right" align="center">
           <template #default="{ row }">
-            <el-button link type="primary" @click="handleEdit(row)">编辑</el-button>
-            <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
+            <el-button v-if="canManage" link type="primary" @click="handleEdit(row)">编辑</el-button>
+            <el-button v-if="canManage" link type="danger" @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -66,9 +66,13 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { useUserStore } from '@/store/user'
 import { listNoticeType, addNoticeType, editNoticeType, removeNoticeType } from '@/api/notice'
+
+const userStore = useUserStore()
+const canManage = computed(() => userStore.hasPermi('citms:notice:type'))
 
 const loading = ref(false)
 const submitting = ref(false)

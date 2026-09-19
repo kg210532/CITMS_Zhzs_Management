@@ -25,7 +25,20 @@ export function resolveAccount(username) {
 // admin 角色拥有全部权限（后端 Shiro 直接放行）。
 // =====================================================================
 const ROLE_PERMS = {
-  admin: null, // null = 全部 perms
+  admin: new Set([
+    'citms:invest:list','citms:invest:report','citms:invest:verify',
+    'citms:construct:list','citms:construct:report','citms:construct:verify',
+    'citms:land:list','citms:land:report','citms:land:verify',
+    'citms:tax:list','citms:tax:report',
+    'citms:audit:list','citms:audit:report',
+    'citms:notice:list','citms:notice:report','citms:notice:type',
+    'citms:attachment:list','citms:attachment:report',
+    'citms:message:list','citms:message:read',
+    'citms:recycle:list','citms:recycle:query','citms:recycle:restore','citms:recycle:purge',
+    'citms:home:view',
+    'citms:dc:invest','citms:dc:construct','citms:dc:land',
+    'citms:stat:invest','citms:stat:construct','citms:stat:land'
+  ]),
   reporter: new Set([
     'citms:invest:list','citms:invest:report','citms:invest:verify',
     'citms:construct:list','citms:construct:report','citms:construct:verify',
