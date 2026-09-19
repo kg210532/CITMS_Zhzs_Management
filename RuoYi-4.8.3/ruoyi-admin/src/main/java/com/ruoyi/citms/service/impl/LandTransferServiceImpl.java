@@ -31,9 +31,11 @@ import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.common.core.text.Convert;
 import com.ruoyi.common.utils.ShiroUtils;
 import com.ruoyi.common.utils.StringUtils;
+import com.alibaba.fastjson.JSON;
 import com.ruoyi.citms.domain.LandTransfer;
 import com.ruoyi.citms.mapper.LandTransferMapper;
 import com.ruoyi.citms.service.ILandTransferService;
+import com.ruoyi.citms.service.IRecycleService;
 
 /**
  * 土地出让 业务实现
@@ -46,7 +48,11 @@ public class LandTransferServiceImpl implements ILandTransferService
     @Autowired
     private LandTransferMapper landTransferMapper;
 
-    /** 最近一次导入的错误报告文件（线程级，供控制器下载后清除） */
+    // P9-4: 回收站快照
+    @Autowired
+    private IRecycleService recycleService;
+
+    /** 最近一次导入的错误报告文件（thread-level, for controller download then clear） */
     private final ThreadLocal<File> importErrorReport = new ThreadLocal<>();
 
     @Override
@@ -174,6 +180,15 @@ public class LandTransferServiceImpl implements ILandTransferService
             if (landTransferMapper.selectLandTransferByIdAuth(landTransfer) == null)
             {
                 throw new ServiceException("您没有该数据的权限，请联系管理员添加权限");
+            }
+        }
+        // P9-4: 删除前写入回收站快照
+        for (String idStr : idArray)
+        {
+            LandTransfer entity = landTransferMapper.selectLandTransferById(Long.valueOf(idStr));
+            if (entity != null)
+            {
+                recycleService.snapshotAndDelete("LAND", Long.valueOf(idStr), JSON.toJSONString(entity));
             }
         }
         return landTransferMapper.deleteLandTransferByIds(Convert.toStrArray(ids));

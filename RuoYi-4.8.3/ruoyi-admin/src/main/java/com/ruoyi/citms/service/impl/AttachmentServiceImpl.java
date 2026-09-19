@@ -180,4 +180,14 @@ public class AttachmentServiceImpl implements IAttachmentService
         }
         attachmentMapper.deleteByBusiness(businessType, businessId);
     }
+
+    @Override
+    public int restoreByBusiness(String businessType, Long businessId)
+    {
+        if (businessType == null || businessType.isEmpty() || businessId == null)
+        {
+            return 0;
+        }
+        return attachmentMapper.restoreByBusiness(businessType, businessId);
+    }
 }

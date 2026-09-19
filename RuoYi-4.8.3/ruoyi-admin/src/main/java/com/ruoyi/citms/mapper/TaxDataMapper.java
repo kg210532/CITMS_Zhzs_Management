@@ -28,6 +28,9 @@ public interface TaxDataMapper
     /** 新增 */
     public int insertTaxData(TaxData taxData);
 
+    /** P9-4: 回收站恢复 — 将逻辑删除行恢复为活跃 */
+    int undeleteById(Long id);
+
     /** 更新（仅业务字段，保留上报人/编号/创建信息） */
     public int updateTaxData(TaxData taxData);
 

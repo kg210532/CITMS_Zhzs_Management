@@ -21,10 +21,12 @@ import com.ruoyi.common.core.text.Convert;
 import com.ruoyi.common.utils.ShiroUtils;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.StringUtils;
+import com.alibaba.fastjson.JSON;
 import com.ruoyi.citms.domain.InvestProject;
 import com.ruoyi.citms.mapper.InvestProjectMapper;
 import com.ruoyi.citms.service.IAttachmentService;
 import com.ruoyi.citms.service.IInvestProjectService;
+import com.ruoyi.citms.service.IRecycleService;
 
 /**
  * 招商引资项目 业务实现
@@ -40,6 +42,10 @@ public class InvestProjectServiceImpl implements IInvestProjectService
     // P5 T2: 业务记录删除时级联清理附件
     @Autowired
     private IAttachmentService attachmentService;
+
+    // P9-4: 回收站快照
+    @Autowired
+    private IRecycleService recycleService;
 
     @Override
     @DataScope(deptAlias = "i", userAlias = "i")
@@ -162,6 +168,15 @@ public class InvestProjectServiceImpl implements IInvestProjectService
             if (investProjectMapper.selectInvestmentProjectByIdAuth(investProject) == null)
             {
                 throw new ServiceException("您没有该数据的权限，请联系管理员添加权限");
+            }
+        }
+        // P9-4: 删除前写入回收站快照
+        for (String idStr : idArray)
+        {
+            InvestProject entity = investProjectMapper.selectInvestmentProjectById(Long.valueOf(idStr));
+            if (entity != null)
+            {
+                recycleService.snapshotAndDelete("INVESTMENT", Long.valueOf(idStr), JSON.toJSONString(entity));
             }
         }
         int rows = investProjectMapper.deleteInvestmentProjectByIds(Convert.toStrArray(ids));

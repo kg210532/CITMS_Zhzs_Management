@@ -46,4 +46,7 @@ public interface IAttachmentService
 
     /** 业务记录被删时级联清理附件（不带数据权限，供内部调用） */
     void deleteByBusiness(String businessType, Long businessId);
+
+    /** 回收站 restore：恢复被级联删除的附件关联 */
+    int restoreByBusiness(String businessType, Long businessId);
 }

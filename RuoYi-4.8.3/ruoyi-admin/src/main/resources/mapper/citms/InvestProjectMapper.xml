@@ -213,4 +213,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where id = #{id} and is_deleted = 0
     </update>
 
+    <!-- P9-4: 回收站恢复 -->
+    <update id="undeleteById">
+        UPDATE citms_investment_project SET is_deleted = 0, update_time = NOW() WHERE id = #{id} AND is_deleted = 1
+    </update>
+
 </mapper>
