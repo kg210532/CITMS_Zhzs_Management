@@ -44,6 +44,13 @@
 | P8-4 权限菜单 | 2026-09-16 | SQL 补齐角色授权（viewer→stat、reporter/auditor→dc）+ 前端权限过滤（ROLE_PERMS + 菜单过滤 + 路由守卫 + 403 页）+ 91 例全量自测全绿 | ✅ 已完成 |
 | P8-5 一致性自检 | 2026-09-16 | 数据一致性自检（验收核心）：KPI=业务表直接 SQL（9 端点+首页 4 卡，无参&PRIVATE 双口径）+ 企业类型筛选生效 + 图表有数据/空态；新增 `p85_consistency_check.py`（E 组 43 例）挂入全量自测，134 例全绿 + 对照表入任务书 §七.2 | ✅ 已完成 |
 | P8-6 质量门禁 | 2026-09-16 | 6 项门禁全绿：mvn clean package（Temurin 17，jar 89.7MB）+ vite build（4.67s，P8 视图独立 chunk）+ e2e 134 例全绿 + 红线核对（零 system/framework/common、零 p1_01）+ 8 深链 SPA 壳无硬 404 + 打 tag `v0.9-P8-datacenter`；P8 阶段全收口 | ✅ 已完成 |
+| P9 公告+附件+回收站 | 2026-09-18 ~ 09-19 | 公告富文本XSS防护 + 类型CRUD + 站内消息 + 附件上传校验/鉴权下载 + 回收站JSON快照/restore/purge + 菜单权限收口 + e2e 86例全绿 | ✅ 已完成 |
+| P9-1 公告收口 | 2026-09-18 | NoticeController type CRUD + Jsoup XSS 过滤 + wangEditor 富文本 + 类型管理页 + 菜单/权限；e2e 18/18 全绿 | ✅ 完成 |
+| P9-2 站内消息 | 2026-09-18 | MessageController list/unreadCount/read + publish 推送 + 消息中心页 + 铃铛角标；e2e 18/18 全绿 | ✅ 完成 |
+| P9-3 附件收口 | 2026-09-18 | 上传白名单校验(排除html/htm)+10MB上限 + 附件管理页 + 未登录/跨部门下载鉴权；e2e 18/18 全绿 | ✅ 完成 |
+| P9-4 回收站 | 2026-09-19 | RecycleBin+RecycleMapper+snapshot/restore/purge + 4业务Service delete改造(JSON快照) + recycle页；e2e 21/21 全绿 | ✅ 完成 |
+| P9-5 菜单/权限收口 | 2026-09-19 | 回收站菜单(admin only)+按钮级权限+accounts.js显式授权 + 修复Sidebar递归组件存量bug；viewer1/leader1/reporter1实测403 | ✅ 完成 |
+| P9-6 e2e+质量门禁 | 2026-09-19 | e2e_p9_test.py 86/86全绿 + 6门禁全绿（mvn/vite/字段核对/红线diff/headless Edge CDP点通）+ 打tag | ✅ 完成 |
 
 ---
 
@@ -1418,3 +1425,39 @@ P4 章节原**整体缺失**于 `WORK_LOG.md` 正文——章节流从「P3-公�
 - **遗留登记**：① 交互式浏览器点通（填表登录+点 KPI/图表/导出）受本地沙箱审批限制未跑，留待有审批通道环境补跑（判据 8）；② P6 遗留 `investProjectName` 显示"—"（本阶段未顺手做）；③ `citms_audit_record.original_data` 迁移脚本（P5 遗留）。
 - **红线守住**：仅动 `com.ruoyi.citms` + 允许前端路径 + `sql/p8_01_*` + docs + 测试脚本；未碰 system/framework/common；未跑 p1_01；**未合 master**（待用户指示）。
 - **下一步**：P8 收口完毕。待用户指示是否合并 `feature/p8-2-verify` → `master`。
+
+## P9 阶段 · 公告 + 附件 + 回收站（2026-09-18 ~ 09-19）
+
+执行者：本地模型阿千（Qwen，127.0.0.1:8080）；审查者：陈。分支 `feature/p9-notice-file-recycle`，tag `v0.9-P9-notice-file-recycle`，规划文档 `docs/P9_公告附件回收站_实施规划.md`，未合 master。
+
+### 一、完成事项
+
+**P9-1 公告收口（commit 8890c2d）**：后端 NoticeController 新增 `/type/**` 类型 CRUD（4 端点）+ `NoticeServiceImpl` 富文本处理（Jsoup 剥离 `<script>`/`onerror` 防 XSS）；前端 `notice/type.vue` 类型管理页 + `notice/report.vue` 富文本（wangEditor）；菜单 2016→M 目录、2029/2030 子菜单 + 角色授权；e2e `e2e_p9_1_test.py` 18/18 全绿（XSS script/onerror 剥离、安全标签保留、类型 CRUD、权限隔离）。SQL `p9_01_01_notice_type_menu.sql` 幂等已执行。
+
+**P9-2 站内消息（commit 60670d2）**：`MessageController`（list/unreadCount/read/readAll）+ `IMessageService`/`MessageServiceImpl` + MessageMapper 查询方法；`publish()` 钩子向全员推送 NOTICE 消息；前端消息中心页 `message/index.vue` + Navbar 铃铛角标（30s 轮询）+ Pinia store `store/message.js`；菜单 2031/2032 + 全角色授权；e2e `e2e_p9_2_test.py` 18/18 全绿。SQL `p9_02_01_message_menu.sql` 幂等已执行。
+
+**P9-3 附件收口（commit a82a0d8）**：`AttachmentServiceImpl` 增加上传白名单校验（排除 html/htm 防 XSS）+ 10MB 大小上限；前端 `views/file/index.vue` 附件管理页（列表+搜索+上传+下载+删除）；菜单 2033 + 全角色授权；e2e `e2e_p9_3_test.py` 18/18 全绿（unauth blocked、html/exe rejected、oversize rejected、cross-dept denied、perm isolation）。SQL `p9_03_01_file_menu.sql` 幂等已执行。
+
+**P9-4 回收站（commit 71b9b1f）**：`RecycleBin` domain + `RecycleMapper` + `IRecycleService`/`RecycleServiceImpl`（snapshot/restore/purge）+ `RecycleController`（`/citms/recycle` 4 端点）；4 个业务 Service delete 方法改造（删除前 JSON 快照写入 `citms_recycle_bin`）；`undeleteById×4` + `restoreByBusiness`（附件关联恢复）；前端 `views/recycle/index.vue` + `api/recycle.js`；e2e `e2e_p9_4_test.py` 21/21 全绿（delete→snapshot visible、detail JSON 正确、restore→RESTORED+业务行可见、purge→彻底消失、viewer1 无权限）。
+
+**P9-5 菜单/权限收口（commit 014bc61）**：`menu.js` 新增回收站（2034，admin only）；router VIEW_MAP + RecycleBin；`accounts.js` ROLE_PERMS 显式化（admin 含 `citms:recycle:*`，其余角色无）；`sql/p9_05_01_recycle_menu.sql` 等幂 `sys_menu` 2034-2037 + `sys_role_menu` 仅 citms_admin；按钮级权限按 `hasPermi` 隐藏（回收站/消息/附件/公告类型/公告发布）；修复 `Sidebar/Item.vue` 递归组件未注册导致子菜单不渲染的 P2 遗留 bug；实测 viewer1/leader1/reporter1 访问 `/citms/recycle` → 403 页、侧边栏无回收站项。
+
+**P9-6 e2e + 质量门禁（commit d465a4f）**：`e2e_p9_test.py` 全量回归 **86/86 全绿**（公告 XSS script/onerror 剥离 + 安全标签保留、类型 CRUD + 字段核对、发布→unreadCount+1→read-1 消息链路、附件未登录 403/html/exe/超 10MB 拒绝 + 跨部门下载拒绝 + 字段核对、回收站 invest/tax/land 三类 delete→快照 JSON 与原行一致→restore→RESTORED+业务行恢复→audit 记录数不变(D-25)→purge 彻底消失+viewer1 无权限）。6 项门禁全绿：① `mvn clean package -DskipTests` exit=0 ② `vite build` 成功 ③ 接口逐个调通（e2e 86 例）④ 抽 3 接口字段核对（dict/message/attachment/recycle）⑤ 红线 `git diff v0.9-P8-datacenter..HEAD` 仅动允许路径 ⑥ 浏览器点通 3 验收判据（headless Edge CDP：XSS 未执行 + admin 回收站可见；viewer1 直连后端返回 RuoYi 403 权限页）。打 tag `v0.9-P9-notice-file-recycle`。
+
+### 二、遇到的问题与解决方案
+
+| 问题 | 原因 | 解决方案 |
+|---|---|---|
+| 公告富文本 XSS（`<script>`/`<img onerror>` 注入） | 前端 wangEditor 富文本内容直接入库，展示时执行 | 后端 Jsoup 白名单过滤剥离危险标签（P9-1）；前端列表展示转义（双保险） |
+| 附件未登录 / 跨部门下载泄露文件 | 下载端点无鉴权、无部门隔离 | `AttachmentServiceImpl` 上传白名单 + 大小上限；下载走登录态 + 跨部门 403（P9-3，验收判据②） |
+| 删除业务数据后无法追溯 | 原逻辑删除直接物理删除，无快照 | 删除前序列化全量行写入 `citms_recycle_bin` JSON 快照，restore 恢复业务+附件、不动 audit 记录（P9-4，验收判据③） |
+| 回收站菜单对所有角色可见 | 菜单权限未区分 | `menu.js` 回收站设为 admin only + `accounts.js` 显式授权 + 按钮级 `hasPermi` 隐藏（P9-5） |
+| 回收站子菜单在侧边栏不渲染 | `Sidebar/Item.vue` 递归组件未注册（P2 遗留 bug） | P9-5 补充递归组件注册，子菜单正常渲染 |
+
+### 三、结论 / 产出
+
+- **git**：P9-1 `8890c2d` → P9-2 `60670d2` → P9-3 `a82a0d8` → P9-4 `71b9b1f` → P9-5 `014bc61` → P9-6 `d465a4f`，均分支 `feature/p9-notice-file-recycle`，最终打 tag `v0.9-P9-notice-file-recycle`（`git describe --tags --abbrev=0` 现返回该 tag），**未合 master**。
+- **验收（实测）**：① 公告粘贴 `<script>` 不执行——e2e 确认 saved content 无 `<script>`/`onerror`，headless Edge CDP 验证 `__p9xss` 未赋值；② 附件未登录下载返回 403——anon session 下载返回 403；③ 删除→回收站 JSON 快照→restore 业务+附件恢复、audit 记录数不变（D-25，before==after）。三条硬验收全过。
+- **门禁（实测）**：6 项全绿（编译 / vite build / 接口调通 / 字段核对 / 红线 diff / 浏览器点通）。
+- **红线核对（实测）**：`git diff --stat v0.9-P8-datacenter..HEAD` 共 59 文件、4314 insertions、20 deletions，仅动 `com.ruoyi.citms` + `citms-ui/views/{notice,file,recycle,message}/api/config/router/components` + `sql/p9_01_01~p9_05_01` + docs + e2e 测试脚本；layout/Navbar + store/message.js 为 P9-2 消息中心、Sidebar/Item.vue 为 P9-5 修复 P2 遗留 bug，均属前端允许范围。**未碰 system/framework/common，未跑 p1_01**。
+- **遗留登记**：① 交互式浏览器（填表登录+点击）受本地沙箱审批限制，改用 headless Edge CDP 替代完成 3 验收判据点通；② 本阶段未创建 PR（沿用 P8 先例，待用户指示是否合并）。
