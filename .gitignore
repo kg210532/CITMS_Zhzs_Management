@@ -91,3 +91,8 @@ bench/
 /start-llm.sh
 /start-llm-mtplx.sh
 /start-llm-ornith.sh
+
+# OpenCode 客户端本地配置（.opencode/）：skills/ 内是指向 ~/.workbuddy/skills 的**绝对软链**，
+# 换一台机器即断链；node_modules/package.json 为本地安装产物。
+# → 同理「换机即不在」→ 本节。规则正文统一在项目根 AGENTS.md（唯一自动加载入口）。
+.opencode/

@@ -1442,7 +1442,7 @@ P4 章节原**整体缺失**于 `WORK_LOG.md` 正文——章节流从「P3-公�
 
 **P9-5 菜单/权限收口（commit 014bc61）**：`menu.js` 新增回收站（2034，admin only）；router VIEW_MAP + RecycleBin；`accounts.js` ROLE_PERMS 显式化（admin 含 `citms:recycle:*`，其余角色无）；`sql/p9_05_01_recycle_menu.sql` 等幂 `sys_menu` 2034-2037 + `sys_role_menu` 仅 citms_admin；按钮级权限按 `hasPermi` 隐藏（回收站/消息/附件/公告类型/公告发布）；修复 `Sidebar/Item.vue` 递归组件未注册导致子菜单不渲染的 P2 遗留 bug；实测 viewer1/leader1/reporter1 访问 `/citms/recycle` → 403 页、侧边栏无回收站项。
 
-**P9-6 e2e + 质量门禁（commit d465a4f）**：`e2e_p9_test.py` 全量回归 **86/86 全绿**（公告 XSS script/onerror 剥离 + 安全标签保留、类型 CRUD + 字段核对、发布→unreadCount+1→read-1 消息链路、附件未登录 403/html/exe/超 10MB 拒绝 + 跨部门下载拒绝 + 字段核对、回收站 invest/tax/land 三类 delete→快照 JSON 与原行一致→restore→RESTORED+业务行恢复→audit 记录数不变(D-25)→purge 彻底消失+viewer1 无权限）。6 项门禁全绿：① `mvn clean package -DskipTests` exit=0 ② `vite build` 成功 ③ 接口逐个调通（e2e 86 例）④ 抽 3 接口字段核对（dict/message/attachment/recycle）⑤ 红线 `git diff v0.9-P8-datacenter..HEAD` 仅动允许路径 ⑥ 浏览器点通 3 验收判据（headless Edge CDP：XSS 未执行 + admin 回收站可见；viewer1 直连后端返回 RuoYi 403 权限页）。打 tag `v0.9-P9-notice-file-recycle`。
+**P9-6 e2e + 质量门禁（commit d465a4f）**：`e2e_p9_test.py` 全量回归 **86/86 全绿**（公告 XSS script/onerror 剥离 + 安全标签保留、类型 CRUD + 字段核对、发布→unreadCount+1→read-1 消息链路、附件未登录 403/html/exe/超 10MB 拒绝 + 跨部门下载拒绝 + 字段核对、回收站 invest/tax/land 三类 delete→快照 JSON 与原行一致→restore→RESTORED+业务行恢复→audit 记录数不变(D-25)→purge 彻底消失+viewer1 无权限）。6 项门禁全绿：① `mvn clean package -DskipTests` exit=0 ② `vite build` 成功 ③ 接口逐个调通（e2e 86 例）④ 抽 4 接口字段核对（dict/message/attachment/recycle）⑤ 红线 `git diff v0.9-P8-datacenter..HEAD` 仅动允许路径 ⑥ 浏览器点通 3 验收判据（headless Edge CDP：XSS 未执行 + admin 回收站可见；viewer1 直连后端返回 RuoYi 403 权限页）。打 tag `v0.9-P9-notice-file-recycle`。
 
 ### 二、遇到的问题与解决方案
 
