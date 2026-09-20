@@ -82,7 +82,7 @@
      ② 该会话结束后主线槽位被冲掉，下一轮 **从 0 重算 78,498 token / 21.2 分钟**。
      合计 **42.1 分钟 = P9-3 墙钟的 33%**，而这 21 轮探索本身对本任务没有产出。
    → **想要并行探索，先让主线会话收口停下；一次只跑一个会话。这条比任何参数调优都值钱。**
-6. **不要在会话中途重启 llama-server（8080 模型服务，`~/.workbuddy/macbook-local-llm/start-llm.sh`）
+6. **不要在会话中途重启 llama-server（8080 模型服务，`~/macbook-local-llm/start-llm.sh`）
    或 OpenCode**。
 
    ⚠️ **先分清两个「服务器」，行为完全相反，别搞混：**
@@ -90,7 +90,7 @@
    | | llama-server（**8080**） | RuoYi 后端（**8081**） |
    |---|---|---|
    | 是什么 | 本地模型推理服务，喂 token 给 OpenCode | 被测的 Java 应用（自测对象） |
-   | 启动 | `bash ~/.workbuddy/macbook-local-llm/start-llm.sh` | `stop-all.sh && sleep 3 && start-all.sh --no-captcha` |
+   | 启动 | `bash ~/macbook-local-llm/start-llm.sh` | `stop-all.sh && sleep 3 && start-all.sh --no-captcha` |
    | 重启代价 | 🔴 **极贵**：丢掉 slot 前缀缓存 → 首轮全量重算 | 🟢 **零代价**，而且**必须**每次自测前重启（见 §四） |
    | 本条约束 | ✅ 受约束：启停只放在子任务**开始前**，中途不动 | ❌ 不受约束，想重启几次都行 |
 
@@ -110,6 +110,12 @@
      并在汇报末尾加一行：`AGENTS.md 待补 N 处，见 docs/_AGENTS_pending.md`。
      由陈在**两条会话之间**并入本文件（此时无会话在跑，代价为 0；下次开新会话自然生效）。
    - 判据：客户端 `cache.read==0` ＋ 服务端该轮 `progress=0.04` 起跑 ＋ 被改文件 mtime 与轮次启动吻合。
+9. 🔴 **单文件产出 > 8 KB 必须分块写**。一次 `write` 落盘大文件 → 单轮输出撞 `limit.output`
+   （16384）→ 工具调用参数被截成半截 JSON → **整轮 100% 归零**，而服务端日志**全绿**
+   （`truncated=0`、无 OOM）→ 极易被误判成死锁/并发。
+   - P10-1 实测：一轮 decode **恰好 16,384** → 白烧 **52 min（占该会话 23%）**、产出为零。
+   - ✅ 写法：`bash cat >> file <<'SQLEOF' … SQLEOF` **分段追加**（8 KB ≈ 3.5k tok，留 4.5 倍余量）。
+   - ❌ 别抬 `limit.output` —— 只把单轮损失翻倍；要治的是**单轮输出体积**。
 
 ## 一、最高红线（违反即返工，P9 规划 R-1 / R-2）
 
