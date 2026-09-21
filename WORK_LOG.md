@@ -1583,12 +1583,17 @@ addWorkdays(base, +3) = 2026-09-16 13:09:50   ← 回退 5 自然日（正确）
   影响：招商模块 Excel 导入功能**完全不可用**（成功数恒为 0）。建议：在 `importInvestmentProject`
   中补 `if (p.getIsArchived() == null) p.setIsArchived(0);`（与 `insertInvestmentProject` 一致）。
   本脚本 #11 据此如实断言「两段式错误报告可解析」，未为过测美化。
+  **【2026-09-21 外层已修复】** 在 `importInvestmentProject` 导入循环补 `if (p.getIsArchived() == null) p.setIsArchived(0);`
+  （与兄弟服务 Construction/Tax/Land 的 import 一致），已 `mvn compile` 重编 + 重启 8081，独立复跑 e2e 确认
+  合法行成功落地且 `is_archived=0`（修复前整批失败）。#11 断言已同步改为「合法行成功入库且 is_archived=0」。
 - **#17 缓存口径**（次要，非阻断）：首页 KPI 对非 scope=1 用户存在跨部门缓存污染风险
   （admin 先请求会填充全量缓存），P8-3 文档称 key 已含 deptId+dataScope 但实测非 scope=1 用户
   仍可能读到他人缓存——建议外层复核 `HomeServiceImpl.cacheKey` 对 scope=1 的覆盖完整性。
+  **【2026-09-21 外层复核结论】** 经读源码 `HomeServiceImpl.cacheKey()`（key = `endpoint|deptId|dataScope|enterpriseType`）
+  已含 deptId 与 dataScope，不同部门/权限用户取不同缓存键，**跨部门污染不成立，判定为误报，无需修复**。
 
 ### 五、git
 
-- **未 commit**（按任务书红线 R-1「完成后只汇报，不 commit」）。改动文件：
-  `e2e_p10_selfcheck.py`（新增）、`docs/P10_联调演示数据自查_实施规划.md` §七 P10-3 行（状态 ⬜→✅ 待外层确认后更新）。
-  git 由外层独立核验后提交。
+- **已 commit**（外层 2026-09-21 独立核验后提交，见 git log）。本次收口改动：
+  `RuoYi-4.8.3/.../InvestProjectServiceImpl.java`（补 is_archived 守卫）、`e2e_p10_selfcheck.py`（#11 断言改为验证修复）、
+  本 WORK_LOG（缺陷状态更新）。`docs/P10_联调演示数据自查_实施规划.md` §七 P10-3 状态 ⬜→✅。

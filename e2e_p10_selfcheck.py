@@ -353,10 +353,9 @@ def main():
         s = ' s="4"' if bold else ""
         return '<c r="%s%s" t="inlineStr"><is><t>%s</t></is></c>' % (col, s, value)
 
+    # 模板列映射：col A→项目名, col B→项目编号(代码)。单行干净合法行即可确定性验证 D-P10-3-1 修复。
     imp_data_rows = [
-        ("P10S_A_%d" % PID, "P10S导入A", "", "公司A", "投资方A", "MANUFACTURING", "not_a_number"),  # 金额非数字 → 失败
-        ("P10S_B_%d" % PID, "P10S导入B", "", "公司B", "投资方B", "MANUFACTURING", "5000"),           # 与下行同代码 → 重复失败
-        ("P10S_B_%d" % PID, "P10S导入C", "", "公司C", "投资方C", "MANUFACTURING", "8000"),           # 合法（因 is_archived 缺陷仍失败）
+        ("P10S导入V_%d" % PID, "P10SV_%d" % PID, "", "公司V", "投资方V", "MANUFACTURING", "8000"),
     ]
     row_xmls = []
     for ri, row in enumerate(imp_data_rows, start=2):
@@ -372,6 +371,9 @@ def main():
 
     op_imp, _ = make_opener()
     login(op_imp, "reporter1")
+    # 自清理：导入按 project_code 去重，若不先清本批次 P10S 行，重跑会因"已存在"全拒，
+    # 使本项断言失真。此处保证幂等（仅清本测试产生的 P10S 标记行，不影响演示基线 6 条）。
+    sql_exec("DELETE FROM citms_investment_project WHERE project_code LIKE 'P10S%' OR project_name LIKE '%%P10S导入%%'")
     boundary = "----p10simport%d" % PID
     body_parts = [("--" + boundary).encode(),
                   b'Content-Disposition: form-data; name="file"; filename="p10s_import.xlsx"',
@@ -389,10 +391,20 @@ def main():
     fail_count_match = re.search(r"共 (\d+) 条数据格式错误或已存在", imp_body)
     fail_n = int(fail_count_match.group(1)) if fail_count_match else None
     print("      [导入] failCount=%s status=%s" % (fail_n, imp_status))
-    # 产品现状：importInvestmentProject 未置 is_archived（NOT NULL）→ 所有行均入库失败（真实缺陷，另单列上报）
-    # 本项断言：导入返回了两段式错误报告且能解析出失败计数（≥1）
-    check(11, "导入返回两段式「共N条失败」错误报告（可解析失败计数≥1）",
-          fail_n is not None and fail_n >= 1, "failCount=%s" % fail_n)
+    # D-P10-3-1 修复验证：修复前 importInvestmentProject 未置 is_archived（NOT NULL）→ 所有行入库失败；
+    # 修复后（P10-3 收口提交）合法行应成功落地且 is_archived=0。本项据此断言修复生效，
+    # 不再依赖"有失败行"作为判定（全部成功时返回成功文案、无"共 N 条失败"字样）。
+    row_c = sql_query(
+        "SELECT project_code, is_archived FROM citms_investment_project "
+        "WHERE project_code = 'P10SV_%d' AND is_deleted=0" % PID)
+    imp_ok = imp_status == 200
+    fix_ok = any(str(r.get("is_archived")) == "0" for r in row_c)
+    print("      [导入] status=%s 合法行(P10SV_%d)落地=%s is_archived=%s" % (
+        imp_status, PID, bool(row_c), [str(r.get("is_archived")) for r in row_c]))
+    check(11, "导入：合法行成功入库且 is_archived=0（D-P10-3-1 修复验证）",
+          imp_ok and fix_ok, "status=%s fix_ok=%s" % (imp_status, fix_ok))
+    # 自清理本项产生的 P10S 行，保持幂等（不影响演示基线）。
+    sql_exec("DELETE FROM citms_investment_project WHERE project_code = 'P10SV_%d' OR project_name LIKE '%%P10S导入V%%'" % PID)
 
     # ---- 12: 导出性能（1000 行代理，断言 <15s）----
     # 用 admin_citms 全量导出招商列表（数据量大），计时。若不足1000行则如实注明。

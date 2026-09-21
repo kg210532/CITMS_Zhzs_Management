@@ -225,6 +225,10 @@ public class InvestProjectServiceImpl implements IInvestProjectService
                 {
                     p.setIsIntendedContract(0);
                 }
+                if (p.getIsArchived() == null)
+                {
+                    p.setIsArchived(0);
+                }
                 if (StringUtils.isEmpty(p.getProjectStatus()))
                 {
                     p.setProjectStatus("IN_TALK");
