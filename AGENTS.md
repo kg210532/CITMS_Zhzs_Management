@@ -168,6 +168,14 @@
   → `git commit`（说清问题/修复/验收结果）→ `git push` 到当前 `feature/*` 分支。
   push 后**必须重新 fetch 并核对**：`git rev-list --left-right --count HEAD...origin/<分支>` 须为 `0	0`
   —— **push 的 stdout 不是证据**。
+- 🔴 **若沙箱拦截 `.git` 写入**（典型报错 `unable to unlink '.git/index.lock': Operation not permitted`
+  → `fatal: Unable to write new index file`）：**如实汇报并停止 git 操作**，代码改动照常做完并自测，
+  **入库交给外层执行**。这是环境限制，**不算你的失败**，也不要在汇报里为它道歉或反复重试。
+  ❌ **严禁任何绕过手段**：`GIT_INDEX_FILE=<临时文件>`、`git update-index --cacheinfo`、
+  手工 `echo <sha> > .git/refs/...`、`mv .git/index.lock` 之类。
+  上一轮正是用这套绕过，把 `start-all.sh` 的**权限位从 `100755` 静默降成 `100644`**
+  （`--cacheinfo 100644` 里的模式是硬编码的，与文件真实模式无关），改掉了一个没人打算改的属性；
+  而 `git status` 只显示 `1 file changed, 0 insertions(+), 0 deletions(-)`，**极易漏检**。
 - ✅ **文档写入已开放**：允许更新 `docs/**` 与本项目自身的 `*.md`
   （含 `WORK_LOG.md`、规划文档的进度/状态行、交付说明、`docs/_AGENTS_pending.md`）。
   ⚠️ 但**状态描述必须与实测一致**：禁止把未验证的写成「✅ 已完成」；
@@ -176,7 +184,8 @@
 - ❌ **仍然禁止**：
   ① **会话途中编辑 `AGENTS.md`**（它是注入前缀的第 0 字节，见 §〇 第 8 条）—— 严格执行，无例外；
   ② 在测试脚本里复制业务逻辑（测试必须经由**真实入口**：HTTP 打后端 / 编译调用交付的类）；
-  ③ 未经指示合并到 `master`；④ 提交与本次任务无关的路径。
+  ③ 未经指示合并到 `master`；④ 提交与本次任务无关的路径；
+  ⑤ **手工构造 git 内部状态**（临时 index / 直接写 ref 文件 / 硬编码文件模式）—— 见上一条红线。
 - 建 PR / 查 issue 用 `gh` CLI（本机已登录 kg210532）。存量库只跑 `p5_01/03/04/05`，禁 `p1_01` 与 `p5_02`。
 
 ## 六、P10 当前任务（联调 + 演示数据 + 自查）
