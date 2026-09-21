@@ -19,7 +19,7 @@
 import urllib.request, urllib.parse, http.cookiejar, json, os, sys, subprocess
 
 os.environ["no_proxy"] = "*"; os.environ["NO_PROXY"] = "*"
-BASE = "http://127.0.0.1:8081"
+BASE = os.environ.get("CITMS_BASE", "http://127.0.0.1:8081")
 PID = os.getpid()
 
 # ---------- helpers ----------
