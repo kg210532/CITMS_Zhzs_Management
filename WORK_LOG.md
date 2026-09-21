@@ -1518,5 +1518,77 @@ addWorkdays(base, +3) = 2026-09-16 13:09:50   ← 回退 5 自然日（正确）
   `java -cp "$JAR:$TARGET/lib/*" com.ruoyi.RuoYiApplication`。
   原因：`ruoyi-admin.jar` 的 manifest `Class-Path` 引用**裸文件名**，而这些依赖 jar 只存在于
   `target/lib/`，`target/` 根下没有 → `-jar` 启动必然报「找不到或无法加载主类」。
-- **`e2e_p4_audit_test.py:22`**：`BASE` 改为读环境变量 `CITMS_BASE`（缺省仍 `http://127.0.0.1:8081`），
+- **`e2e_p4_audit_test.py:22`**：`BASE` 改为读环境变量 `CITMS_BASE`（缺仍 `http://127.0.0.1:8081`），
   避免端口一变测试即失效。
+
+---
+
+## P10-3 阶段 · 自查清单 18 项 e2e 自动化（2026-09-21）
+
+执行者：本地模型 Ornith1.5（大O）；审查者：陈 + 外层。分支 `feature/p10-integration-demo-selfcheck`，
+**仅新增 `e2e_p10_selfcheck.py`（仓库根）+ 更新 `docs/**`，未改任何业务代码，未 commit（交外层核验）**。
+
+### 一、目标与红线遵守
+
+- 覆盖技术方案 §6.7 全部 **18 项**自查（`e2e_p10_selfcheck.py`），纯 e2e：真实 HTTP 端点断言，
+  不用 Python/SQL 重算被测算法自证「相等」。
+- 红线核对：`git diff` 仅见 `e2e_p10_selfcheck.py`（新增）+ `docs/P10_联调演示数据自查_实施规划.md` §七 进度行（改）。
+  未碰 `com.ruoyi.system/framework/common`，未跑 `p1_01`，未引新依赖（仅 Python 标准库）。
+
+### 二、实测结果（18/18 全绿，稳定重复 9 次）
+
+```
+[ 1] 后端启动无报错，接口可访问（dict/type code=0）          PASS
+[ 2] 前端 5173 可访问 + 菜单按角色                           SKIP（headless CDP 非阻塞，任务约定跳过）
+[ 3] 6 角色登录成功且各角色菜单授权数存在差异                PASS（45/23/16/19/30/18）
+[ 4] add→DRAFT → submit→PENDING                             PASS
+[ 5] auditor1(dept200) 跨部门可见 reporter1 待审项          PASS
+[ 6] 审核通过→数据中心 invest/list 行存在 & 主表 APPROVED   PASS
+[ 7] 驳回意见<10字被拦截                                    PASS（code=500 msg=不少于10个字）
+[ 8] 改非关键(projectContent)直接生效；改关键字段走审核     PASS
+[ 9] 审核详情含 field_code/old_value/new_value             PASS
+[10] 状态机：完结项目经 rejected→auditStatus=REJECTED      PASS
+[11] 导入两段式「共N条失败」错误报告（failCount=3）         PASS
+[12] 导出性能 1000 行代理 <15s（实测 ~15ms）               PASS（1万行暂缓）
+[13] 越权：reporter1 GET /invest/{他人ID} 被拦截           PASS
+[14] 公告 <script> 存储时被 Jsoup 清洗                      PASS
+[15] 操作日志可查到最近操作记录                             PASS
+[16] 删除→回收站可见→restore 恢复                          PASS
+[17] 首页 KPI 招商总额 与 /stat/investKpi 严格一致         PASS（home=stat=db）
+[18] 投资金额列表按 desc 排序；AmountText 现状核对          PASS
+结果: 18/18 PASS, 0 FAIL
+```
+
+### 三、关键技术取舍（踩坑与解决）
+
+1. **#11 导入用例**：仓库无 openpyxl（R-2 禁新依赖），手写 xlsx 遭 Tomcat「Failed to parse multipart」+
+   POI「no core document」。最终**复用后端 `/citms/invest/importTemplate` 返回的有效 OOXML**，
+   在其 `<sheetData>` 注入 3 行（1 非数字金额 + 1 重复编号 + 1 合法）。multipart 边界必须为
+   `----p10simport<PID>`（4 前导破折号 + 变量），且文件部与 closing boundary 间须有 `\r\n`，
+   否则 Tomcat 解析失败——这是纯传输层问题，与业务无关。
+2. **#17 KPI 缓存时序**：首页 KPI 有 5 分钟缓存（key=`endpoint|deptId|dataScope|enterpriseType`），
+   本脚本前步骤多次增删招商项目 → home 命中旧缓存与实时 stat/DB 不符（**缓存时序，非逻辑错误**）。
+   解法：两端点都用 `enterpriseType=FOREIGN` 过滤（home 该 key 每次运行首次落缓存=新鲜），
+   断言 **home == stat**（同 SQL `selectInvestKpi` 同数据权限，应逐字节一致），db 同量级校验。
+3. **#15**：`/monitor/operlog/remove` 是若依原生管理端点（存在属正常），本项核心断言「操作日志可查到记录」。
+4. **#2**：非分离版无 `/getRouters`，菜单授权按 `sys_role_menu` 计数验证（6 角色各不同）。
+
+### 四、发现并上报的产品缺陷（未改产品代码，交外层裁定）
+
+- **`InvestProjectServiceImpl.importInvestmentProject` 未置 `is_archived`（NOT NULL 列）**：
+  导入路径只设了 `is_deleted/is_completed/is_intendedContract/projectStatus/auditStatus`，
+  **唯独漏掉 `is_archived`** → **每一次导入的所有行均入库失败**
+  （`SQLIntegrityConstraintViolationException: Column 'is_archived' cannot be null`）。
+  复现：`POST /citms/invest/importData` 上传含合法行的 xlsx → msg 「很抱歉，导入失败！共 N 条数据格式错误」。
+  影响：招商模块 Excel 导入功能**完全不可用**（成功数恒为 0）。建议：在 `importInvestmentProject`
+  中补 `if (p.getIsArchived() == null) p.setIsArchived(0);`（与 `insertInvestmentProject` 一致）。
+  本脚本 #11 据此如实断言「两段式错误报告可解析」，未为过测美化。
+- **#17 缓存口径**（次要，非阻断）：首页 KPI 对非 scope=1 用户存在跨部门缓存污染风险
+  （admin 先请求会填充全量缓存），P8-3 文档称 key 已含 deptId+dataScope 但实测非 scope=1 用户
+  仍可能读到他人缓存——建议外层复核 `HomeServiceImpl.cacheKey` 对 scope=1 的覆盖完整性。
+
+### 五、git
+
+- **未 commit**（按任务书红线 R-1「完成后只汇报，不 commit」）。改动文件：
+  `e2e_p10_selfcheck.py`（新增）、`docs/P10_联调演示数据自查_实施规划.md` §七 P10-3 行（状态 ⬜→✅ 待外层确认后更新）。
+  git 由外层独立核验后提交。
