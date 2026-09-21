@@ -43,7 +43,6 @@ DB_CONTAINER="citms-mysql"
 DB_PORT=3307
 
 JAR="$BASE/RuoYi-4.8.3/ruoyi-admin/target/ruoyi-admin.jar"
-TARGET="$(dirname "$JAR")"
 FRONTEND_DIR="$BASE/citms-ui"
 BACKEND_LOG="$BASE/backend_8081.log"
 FRONTEND_LOG="$BASE/frontend_5173.log"
@@ -299,7 +298,9 @@ if [ "$DO_BACKEND" = "1" ]; then
       EXTRA_ARGS="--shiro.user.captchaEnabled=false"
     fi
 
-    nohup "$JAVA_BIN" -cp "$JAR:$TARGET/lib/*" com.ruoyi.RuoYiApplication --server.port="$BACKEND_PORT" $EXTRA_ARGS >>"$BACKEND_LOG" 2>&1 &
+    CP="$BASE/RuoYi-4.8.3/ruoyi-common/target/classes:$BASE/RuoYi-4.8.3/ruoyi-framework/target/classes:$BASE/RuoYi-4.8.3/ruoyi-system/target/classes:$BASE/RuoYi-4.8.3/ruoyi-quartz/target/classes:$BASE/RuoYi-4.8.3/ruoyi-admin/target/classes:$BASE/RuoYi-4.8.3/ruoyi-admin/target/lib/*"
+
+    nohup "$JAVA_BIN" -cp "$CP" com.ruoyi.RuoYiApplication --server.port="$BACKEND_PORT" $EXTRA_ARGS >>"$BACKEND_LOG" 2>&1 &
     BPID=$!
     echo "$BPID" > "$BACKEND_PIDFILE"
     ok "进程已拉起（PID=${BPID}），等待就绪（上限 ${WAIT_BACKEND}s）"
