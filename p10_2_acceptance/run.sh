@@ -44,6 +44,23 @@ echo "javac: $("$JAVAC" -version 2>&1)   java: $("$JAVA" -version 2>&1 | head -1
 echo "======================================================"
 
 echo ""
+echo "=== [0/5] DB 可达性前置断言（数据库不可达时快速失败，避免下游模糊报错）==="
+DB_URL="${CITMS_DB_URL:-jdbc:mysql://127.0.0.1:3307/ry}"
+DB_HOST="$(printf '%s' "$DB_URL" | sed -E 's#^jdbc:mysql://([^:/]+)(:[0-9]+)?/.*#\1#')"
+DB_PORT="$(printf '%s' "$DB_URL" | sed -E 's#^jdbc:mysql://([^:/]+):([0-9]+)/.*#\2#')"
+DB_PORT="${DB_PORT:-3306}"
+if [ -z "$DB_HOST" ] || [ -z "$DB_PORT" ]; then
+  echo "FAIL: 无法从 CITMS_DB_URL 解析 host/port: $DB_URL"; exit 2
+fi
+if [ -z "${CITMS_DB_USER:-}" ]; then
+  echo "FAIL: 未设置 CITMS_DB_USER（DB 可达性无法验证身份）"; exit 2
+fi
+if ! (exec 3<>"dev/tcp/$DB_HOST/$DB_PORT") 2>/dev/null; then
+  echo "FAIL: 数据库不可达 $DB_HOST:$DB_PORT（请确认 MySQL 已启动且监听该端口；连接参数见 CITMS_DB_URL/CITMS_DB_USER/CITMS_DB_PWD）"; exit 2
+fi
+echo "     OK: $DB_HOST:$DB_PORT 可达（用户=${CITMS_DB_USER}）"
+
+echo ""
 echo "=== [1/5] 编译磁盘上的 citms 源文件（不依赖自述结论、不用陈旧 class）==="
 if [ ! -d "$CITMS_SRC" ]; then echo "FAIL: 找不到 $CITMS_SRC"; exit 2; fi
 find "$CITMS_SRC" -name '*.java' > "$WORK/srcs.txt"
