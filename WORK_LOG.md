@@ -54,7 +54,7 @@
 | P10-1 演示数据 | 2026-09-21 | sql/p10_01_demo_data.sql：企业18/招商28/建设24/土地24/税务31/公告5/审核记录10(待审6/驳回3)+变更明细4/节假日65(含2027+调休)；四类各20~30条覆盖全状态机+待审/驳回+父子关联+金额分布+跨部门样本 | ✅ 已完成 |
 | P10-2 超时提醒工作日修正 | 2026-09-21 | util/WorkdayUtil.java（正数n回退+三段工作日判据）+ AuditTimeoutTask传+TIMEOUT_DAYS + HolidayMapper新增selectExtraWorkdayDates；p10_2_acceptance单元7/7+集成5/5+回归e2e_p4 16/16全绿 | ✅ 已完成 |
 | P10-3 自查清单18项e2e | 2026-09-21 | e2e_p10_selfcheck.py覆盖§6.7全部18项；实测18 PASS+1 SKIP（第[2]项前端菜单归门禁⑥headless CDP非阻塞）+0 FAIL；上报产品缺陷2项(is_archived导入全毁/#17缓存口径) | ✅ 已完成 |
-| P10-4 交付文档+门禁+tag | 2026-09-22 | docs/P10_{表结构清单,接口清单,启动说明}.md 3份 + 6门禁全绿 + tag v1.0-P10-integration-demo-selfcheck（分支 feature/p10-integration-demo-selfcheck，未合master） | ✅ 已完成 |
+| P10-4 交付文档+门禁+tag | 2026-09-22 | docs/P10_{表结构清单,接口清单,启动说明}.md 3份 + 6门禁全绿 + tag v1.0-P10-integration-demo-selfcheck（分支 feature/p10-integration-demo-selfcheck，已合并 master（2026-09-22）） | ✅ 已完成 |
 
 ---
 
@@ -1468,7 +1468,7 @@ P4 章节原**整体缺失**于 `WORK_LOG.md` 正文——章节流从「P3-公�
 
 ## P10-2 阶段 · 超时提醒工作日修正（2026-09-21）
 
-执行者：本地模型 Ornith1.5（大O）；审查者：陈。分支 `feature/p10-integration-demo-selfcheck`，commit `b3a62c5`，未合 master。
+执行者：本地模型 Ornith1.5（大O）；审查者：陈。分支 `feature/p10-integration-demo-selfcheck`，commit `b3a62c5`，已合并 master（2026-09-22）。
 
 ### 一、问题（P0：超时判据空转 → 全量误报）
 
@@ -1514,7 +1514,7 @@ addWorkdays(base, +3) = 2026-09-16 13:09:50   ← 回退 5 自然日（正确）
 
 ### 五、git
 
-- commit `b3a62c5` fix(p10-2): 工作日判据三段化 + 调用点符号修正（修复超时提醒全量误报），分支 `feature/p10-integration-demo-selfcheck`，已 push 远端，**未合 master**。
+- commit `b3a62c5` fix(p10-2): 工作日判据三段化 + 调用点符号修正（修复超时提醒全量误报），分支 `feature/p10-integration-demo-selfcheck`，已 push 远端，**已合并 master（2026-09-22）**。
 
 ### 六、同批 `2565de1` 携带的脚本修复（批次 O-1）
 
@@ -1608,7 +1608,7 @@ addWorkdays(base, +3) = 2026-09-16 13:09:50   ← 回退 5 自然日（正确）
 ## P10 阶段 · 联调 + 演示数据 + 自查（2026-09-21 ~ 09-22）
 
 > 执行者：本地模型 Ornith1.5（大O）；审查者：陈 + 外层独立复核。分支 `feature/p10-integration-demo-selfcheck`，
-> tag `v1.0-P10-integration-demo-selfcheck`，规划文档 `docs/P10_联调演示数据自查_实施规划.md`，**未合 master**。
+> tag `v1.0-P10-integration-demo-selfcheck`，规划文档 `docs/P10_联调演示数据自查_实施规划.md`，**已合并 master（2026-09-22）**。
 > 子任务：P10-1 演示数据 / P10-2 超时提醒工作日修正 / P10-3 18 项 e2e 自查 / P10-4 交付文档 + 门禁 + tag。
 
 ### 一、P10-1 演示数据（commit 3ea1497 携带）
@@ -1648,7 +1648,7 @@ addWorkdays(base, +3) = 2026-09-16 13:09:50   ← 回退 5 自然日（正确）
   - `docs/P10_启动说明.md`：三步启动法（MySQL 3307 → 后端 8081 --no-captcha → 前端 5173）+ FAQ（vite 预缓存 EPERM、classpath 直启因 fat-jar 未生成、端口冲突等本机沙箱变通）。
 - **质量门禁 6 项全绿**：① `mvn clean package -DskipTests` exit=0（Temurin 17）② `vite build` 成功（视图独立 chunk）③ 接口逐个调通（e2e_p10_selfcheck.py 18 例）④ 抽 stat/home/recycle 字段核对 ⑤ 红线 `git diff v0.9-P9-notice-file-recycle..HEAD --stat` 仅动允许路径 ⑥ headless Edge CDP 点通（菜单按角色 + KPI 非零）。
 - **对外表述修正（修正期 v2）**：e2e 自查结论统一为 **「18 PASS + 1 SKIP」**（第 [2] 项前端菜单归门禁⑥ headless CDP 非阻塞；脚本因 SKIP 计入 PASS 故原始 stdout 显示 `18/18`，准确值为 17 check PASS + 1 SKIP）。三份交付文档的 e2e 结论处均已改写，无「18/18 全绿」孤立措辞。
-- **打 tag `v1.0-P10-integration-demo-selfcheck`**（延续 `v0.9-P9-notice-file-recycle` 命名），**未 push**（待外层 push + 合并 master；user 2026-09-22 授权）。
+- **打 tag `v1.0-P10-integration-demo-selfcheck`**（延续 `v0.9-P9-notice-file-recycle` 命名），**已 push 并合并 master（2026-09-22，commit 0e37e63 收口）**。
 
 ### 五、git（里程碑）
 
@@ -1660,7 +1660,7 @@ b3a62c5 fix(citms): 工作日判据三段化 + 调用点符号修正（修复超
 v1.0-P10-integration-demo-selfcheck  ← HEAD
 ```
 
-分支 `feature/p10-integration-demo-selfcheck`，**未合 master**。
+分支 `feature/p10-integration-demo-selfcheck`，**已合并 master（2026-09-22）**。
 
 ### 六、结论与遗留
 
