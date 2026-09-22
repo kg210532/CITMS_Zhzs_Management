@@ -91,4 +91,13 @@
           AND is_deleted = 0
     </update>
 
+    <!-- 回收站 restore：恢复被级联删除的附件关联 -->
+    <update id="restoreByBusiness">
+        UPDATE citms_attachment
+        SET is_deleted = 0, update_time = NOW()
+        WHERE business_type = #{businessType}
+          AND business_id = #{businessId}
+          AND is_deleted = 1
+    </update>
+
 </mapper>

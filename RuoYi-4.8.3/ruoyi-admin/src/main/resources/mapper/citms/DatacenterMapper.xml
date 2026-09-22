@@ -1,0 +1,295 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.citms.mapper.DatacenterMapper">
+
+    <!-- ==================== 招商数据中心（只读） ==================== -->
+
+    <resultMap type="InvestProject" id="DcInvestResult">
+        <result property="id"                column="id"/>
+        <result property="projectId"         column="project_id"/>
+        <result property="projectName"       column="project_name"/>
+        <result property="projectCode"       column="project_code"/>
+        <result property="signTime"          column="sign_time"/>
+        <result property="companyName"       column="company_name"/>
+        <result property="investorName"      column="investor_name"/>
+        <result property="industryType"      column="industry_type"/>
+        <result property="investmentAmount"  column="investment_amount"/>
+        <result property="receivedAmount"    column="received_amount"/>
+        <result property="paidAmount"        column="paid_amount"/>
+        <result property="projectContent"    column="project_content"/>
+        <result property="projectAddress"    column="project_address"/>
+        <result property="area"              column="area"/>
+        <result property="postalCode"        column="postal_code"/>
+        <result property="constructionUnitName" column="construction_unit_name"/>
+        <result property="financePerson"     column="finance_person"/>
+        <result property="financePhone"      column="finance_phone"/>
+        <result property="contactPerson"     column="contact_person"/>
+        <result property="contactPhone"      column="contact_phone"/>
+        <result property="bankName"          column="bank_name"/>
+        <result property="bankAccount"       column="bank_account"/>
+        <result property="invoiceTitle"      column="invoice_title"/>
+        <result property="agreementContent"  column="agreement_content"/>
+        <result property="isIntendedContract" column="is_intended_contract"/>
+        <result property="inputUnit"         column="input_unit"/>
+        <result property="generalContractorPerson" column="general_contractor_person"/>
+        <result property="generalContractorProgress" column="general_contractor_progress"/>
+        <result property="generalContractorContract" column="general_contractor_contract"/>
+        <result property="generalContractorReceived" column="general_contractor_received"/>
+        <result property="generalContractorPaid" column="general_contractor_paid"/>
+        <result property="generalContractorInputUnit" column="general_contractor_input_unit"/>
+        <result property="progressInvestment" column="progress_investment"/>
+        <result property="isCompleted"       column="is_completed"/>
+        <result property="projectStatus"     column="project_status"/>
+        <result property="prevStatus"        column="prev_status"/>
+        <result property="reporterId"        column="reporter_id"/>
+        <result property="reportTime"        column="report_time"/>
+        <result property="auditStatus"       column="audit_status"/>
+        <result property="isArchived"        column="is_archived"/>
+        <result property="isDeleted"         column="is_deleted"/>
+        <result property="version"           column="version"/>
+        <result property="deptId"            column="dept_id"/>
+        <result property="userId"            column="user_id"/>
+        <result property="createBy"          column="create_by"/>
+        <result property="createTime"        column="create_time"/>
+        <result property="updateBy"          column="update_by"/>
+        <result property="updateTime"        column="update_time"/>
+    </resultMap>
+
+    <sql id="selectInvestVo">
+        select id, project_id, project_name, project_code, sign_time, company_name, investor_name,
+               industry_type, investment_amount, received_amount, paid_amount, project_content,
+               project_address, area, postal_code, construction_unit_name, finance_person, finance_phone,
+               contact_person, contact_phone,
+               bank_name, bank_account, invoice_title, agreement_content, is_intended_contract, input_unit,
+               general_contractor_person, general_contractor_progress, general_contractor_contract,
+               general_contractor_received, general_contractor_paid, general_contractor_input_unit,
+               progress_investment, is_completed, project_status, prev_status, reporter_id, report_time,
+               audit_status, is_archived, is_deleted, version, dept_id, user_id, create_by, create_time, update_by, update_time
+        from citms_investment_project i
+    </sql>
+
+    <!-- 数据中心：招商列表（只读 + 高级筛选 + 数据权限） -->
+    <select id="selectInvestList" parameterType="InvestProject" resultMap="DcInvestResult">
+        <include refid="selectInvestVo"/>
+        <where>
+            i.is_deleted = 0
+            <if test="projectName != null and projectName != ''">
+                AND i.project_name like concat('%', #{projectName}, '%')
+            </if>
+            <if test="projectCode != null and projectCode != ''">
+                AND i.project_code like concat('%', #{projectCode}, '%')
+            </if>
+            <if test="companyName != null and companyName != ''">
+                AND i.company_name like concat('%', #{companyName}, '%')
+            </if>
+            <if test="investorName != null and investorName != ''">
+                AND i.investor_name like concat('%', #{investorName}, '%')
+            </if>
+            <if test="industryType != null and industryType != ''">
+                AND i.industry_type = #{industryType}
+            </if>
+            <if test="area != null and area != ''">
+                AND i.area = #{area}
+            </if>
+            <if test="inputUnit != null and inputUnit != ''">
+                AND i.input_unit = #{inputUnit}
+            </if>
+            <if test="projectStatus != null and projectStatus != ''">
+                AND i.project_status = #{projectStatus}
+            </if>
+            <if test="auditStatus != null and auditStatus != ''">
+                AND i.audit_status = #{auditStatus}
+            </if>
+            <if test="financePerson != null and financePerson != ''">
+                AND i.finance_person like concat('%', #{financePerson}, '%')
+            </if>
+        </where>
+        ${params.dataScope}
+        order by i.id desc
+    </select>
+
+    <!-- 数据中心：招商详情（部门级授权，防止越权读取） -->
+    <select id="selectInvestById" parameterType="InvestProject" resultMap="DcInvestResult">
+        <include refid="selectInvestVo"/>
+        where i.id = #{id} and i.is_deleted = 0
+        ${params.dataScope}
+    </select>
+
+    <!-- ==================== 建设数据中心（只读） ==================== -->
+
+    <resultMap type="ConstructionProject" id="DcConstructResult">
+        <id     column="id"                  property="id"/>
+        <result column="project_id"           property="projectId"/>
+        <result column="project_name"         property="projectName"/>
+        <result column="project_code"         property="projectCode"/>
+        <result column="investment_project_id" property="investmentProjectId"/>
+        <result column="invest_project_name"   property="investProjectName"/>
+        <result column="received_amount"      property="receivedAmount"/>
+        <result column="construction_unit"    property="constructionUnit"/>
+        <result column="project_address"       property="projectAddress"/>
+        <result column="total_investment"      property="totalInvestment"/>
+        <result column="paid_amount"          property="paidAmount"/>
+        <result column="general_contractor"   property="generalContractor"/>
+        <result column="general_contractor_contract"  property="generalContractorContract"/>
+        <result column="general_contractor_received" property="generalContractorReceived"/>
+        <result column="general_contractor_paid"     property="generalContractorPaid"/>
+        <result column="input_unit"           property="inputUnit"/>
+        <result column="industry_type"        property="industryType"/>
+        <result column="progress_percent"     property="progressPercent"/>
+        <result column="is_completed"         property="isCompleted"/>
+        <result column="project_status"       property="projectStatus"/>
+        <result column="prev_status"          property="prevStatus"/>
+        <result column="reporter_id"          property="reporterId"/>
+        <result column="dept_id"              property="deptId"/>
+        <result column="user_id"              property="userId"/>
+        <result column="report_time"          property="reportTime"/>
+        <result column="audit_status"         property="auditStatus"/>
+        <result column="is_archived"          property="isArchived"/>
+        <result column="is_deleted"           property="isDeleted"/>
+        <result column="version"              property="version"/>
+        <result column="create_by"            property="createBy"/>
+        <result column="create_time"          property="createTime"/>
+        <result column="update_by"            property="updateBy"/>
+        <result column="update_time"          property="updateTime"/>
+    </resultMap>
+
+    <!-- 建设列表：LEFT JOIN 招商父项带出 invest_project_name（P7-6 沿用）。
+         重名列全部显式带 i. / p. 前缀，避免 Column 'id' is ambiguous。 -->
+    <sql id="selectConstructVo">
+        select i.id, i.project_id, i.project_name, i.project_code, i.investment_project_id,
+               i.received_amount, i.construction_unit, i.project_address, i.total_investment, i.paid_amount,
+               i.general_contractor, i.general_contractor_contract, i.general_contractor_received, i.general_contractor_paid,
+               i.input_unit, i.industry_type, i.progress_percent, i.is_completed, i.project_status, i.prev_status, i.reporter_id,
+               i.dept_id, i.user_id, i.report_time, i.audit_status, i.is_archived, i.is_deleted, i.version,
+               i.create_by, i.create_time, i.update_by, i.update_time,
+               p.project_name as invest_project_name
+        from citms_construction_project i
+        left join citms_investment_project p
+               on p.id = i.investment_project_id and p.is_deleted = 0
+    </sql>
+
+    <!-- 数据中心：建设列表（只读 + 高级筛选 + 数据权限） -->
+    <select id="selectConstructList" parameterType="ConstructionProject" resultMap="DcConstructResult">
+        <include refid="selectConstructVo"/>
+        <where>
+            i.is_deleted = 0
+            <if test="projectName != null and projectName != ''">
+                AND i.project_name like concat('%', #{projectName}, '%')
+            </if>
+            <if test="projectCode != null and projectCode != ''">
+                AND i.project_code like concat('%', #{projectCode}, '%')
+            </if>
+            <if test="constructionUnit != null and constructionUnit != ''">
+                AND i.construction_unit like concat('%', #{constructionUnit}, '%')
+            </if>
+            <if test="industryType != null and industryType != ''">
+                AND i.industry_type = #{industryType}
+            </if>
+            <if test="projectStatus != null and projectStatus != ''">
+                AND i.project_status = #{projectStatus}
+            </if>
+            <if test="auditStatus != null and auditStatus != ''">
+                AND i.audit_status = #{auditStatus}
+            </if>
+            <if test="inputUnit != null and inputUnit != ''">
+                AND i.input_unit = #{inputUnit}
+            </if>
+        </where>
+        ${params.dataScope}
+        order by i.id desc
+    </select>
+
+    <!-- 数据中心：建设详情（部门级授权） -->
+    <select id="selectConstructById" parameterType="ConstructionProject" resultMap="DcConstructResult">
+        <include refid="selectConstructVo"/>
+        where i.id = #{id} and i.is_deleted = 0
+        ${params.dataScope}
+    </select>
+
+    <!-- ==================== 土地数据中心（只读） ==================== -->
+
+    <resultMap type="com.ruoyi.citms.domain.LandTransfer" id="DcLandResult">
+        <id     column="id"                  property="id"/>
+        <result column="land_id"              property="landId"/>
+        <result column="plot_name"            property="plotName"/>
+        <result column="plot_number"          property="plotNumber"/>
+        <result column="related_project"      property="relatedProject"/>
+        <result column="land_nature"          property="landNature"/>
+        <result column="supply_method"        property="supplyMethod"/>
+        <result column="land_location"        property="landLocation"/>
+        <result column="land_area"            property="landArea"/>
+        <result column="transferee"           property="transferee"/>
+        <result column="expected_transferee"  property="expectedTransferee"/>
+        <result column="transaction_price"    property="transactionPrice"/>
+        <result column="paid_amount"          property="paidAmount"/>
+        <result column="transfer_status"      property="transferStatus"/>
+        <result column="payment_status"       property="paymentStatus"/>
+        <result column="prev_status"          property="prevStatus"/>
+        <result column="reporter_id"          property="reporterId"/>
+        <result column="dept_id"              property="deptId"/>
+        <result column="user_id"              property="userId"/>
+        <result column="report_time"          property="reportTime"/>
+        <result column="audit_status"         property="auditStatus"/>
+        <result column="is_archived"          property="isArchived"/>
+        <result column="is_deleted"           property="isDeleted"/>
+        <result column="version"              property="version"/>
+        <result column="create_by"            property="createBy"/>
+        <result column="create_time"          property="createTime"/>
+        <result column="update_by"            property="updateBy"/>
+        <result column="update_time"          property="updateTime"/>
+    </resultMap>
+
+    <sql id="selectLandVo">
+        select id, land_id, plot_name, plot_number, related_project,
+               land_nature, supply_method, land_location, land_area, transferee,
+               expected_transferee, transaction_price, paid_amount,
+               transfer_status, payment_status, prev_status, reporter_id,
+               dept_id, user_id, report_time, audit_status, is_archived, is_deleted, version,
+               create_by, create_time, update_by, update_time
+        from citms_land_transfer i
+    </sql>
+
+    <!-- 数据中心：土地列表（只读 + 高级筛选 + 数据权限） -->
+    <select id="selectLandList" parameterType="com.ruoyi.citms.domain.LandTransfer" resultMap="DcLandResult">
+        <include refid="selectLandVo"/>
+        <where>
+            i.is_deleted = 0
+            <if test="plotName != null and plotName != ''">
+                AND i.plot_name like concat('%', #{plotName}, '%')
+            </if>
+            <if test="plotNumber != null and plotNumber != ''">
+                AND i.plot_number like concat('%', #{plotNumber}, '%')
+            </if>
+            <if test="transferee != null and transferee != ''">
+                AND i.transferee like concat('%', #{transferee}, '%')
+            </if>
+            <if test="landNature != null and landNature != ''">
+                AND i.land_nature = #{landNature}
+            </if>
+            <if test="supplyMethod != null and supplyMethod != ''">
+                AND i.supply_method = #{supplyMethod}
+            </if>
+            <if test="transferStatus != null and transferStatus != ''">
+                AND i.transfer_status = #{transferStatus}
+            </if>
+            <if test="paymentStatus != null and paymentStatus != ''">
+                AND i.payment_status = #{paymentStatus}
+            </if>
+            <if test="auditStatus != null and auditStatus != ''">
+                AND i.audit_status = #{auditStatus}
+            </if>
+        </where>
+        ${params.dataScope}
+        order by i.id desc
+    </select>
+
+    <!-- 数据中心：土地详情（部门级授权） -->
+    <select id="selectLandById" parameterType="com.ruoyi.citms.domain.LandTransfer" resultMap="DcLandResult">
+        <include refid="selectLandVo"/>
+        where i.id = #{id} and i.is_deleted = 0
+        ${params.dataScope}
+    </select>
+
+</mapper>

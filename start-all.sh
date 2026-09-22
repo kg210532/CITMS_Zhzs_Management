@@ -189,6 +189,19 @@ fi
 JDK_VER=$("$JAVA_BIN" -version 2>&1 | head -1 | tr -d '"' | sed 's/.*version[ ]*//; s/[ ].*//')
 ok "JDK       ${JDK_VER}  (${JAVA_HOME_SDK})"
 
+# 已知环境陷阱（2026-09-15 实测）：Homebrew 版 openjdk@17 在本机无法完成文本排版，
+# POI 建 sheet 走 SheetUtil.getDefaultCharWidth → sun.font.SunLayoutEngine.createFace
+# 时原生崩溃（SIGABRT），会把「导出 Excel / 下载导入模板」的 JVM 直接打死，全站随之 502。
+# 该 JDK 能正常启动应用，故此处只告警、不中断。
+JAVA_REAL=$(readlink "$JAVA_HOME_SDK" 2>/dev/null || printf '')
+case "$JAVA_REAL" in
+  *[Hh]omebrew*)
+    warn "JDK 指向 Homebrew 构建 —— 本机实测其文本排版会原生崩溃：导出/导入模板端点必挂 JVM"
+    dim "修复：装 Temurin 17，再 rm -f \"$JAVA_HOME_SDK\" && ln -s <temurin-home> \"$JAVA_HOME_SDK\""
+    dim "秒级自检：cd ~/.workbuddy/citms-local-llm/bench/bench/jvm-font-probe && \$JAVA_HOME/bin/java -cp . FontProbe   （须输出 ALL OK）"
+    ;;
+esac
+
 if [ "$REBUILD" = "1" ]; then
   step "重新编译后端（mvn clean package -DskipTests）"
   if [ ! -x "$MVN_BIN" ]; then
@@ -285,7 +298,9 @@ if [ "$DO_BACKEND" = "1" ]; then
       EXTRA_ARGS="--shiro.user.captchaEnabled=false"
     fi
 
-    nohup "$JAVA_BIN" -jar "$JAR" --server.port="$BACKEND_PORT" $EXTRA_ARGS >>"$BACKEND_LOG" 2>&1 &
+    CP="$BASE/RuoYi-4.8.3/ruoyi-common/target/classes:$BASE/RuoYi-4.8.3/ruoyi-framework/target/classes:$BASE/RuoYi-4.8.3/ruoyi-system/target/classes:$BASE/RuoYi-4.8.3/ruoyi-quartz/target/classes:$BASE/RuoYi-4.8.3/ruoyi-admin/target/classes:$BASE/RuoYi-4.8.3/ruoyi-admin/target/lib/*"
+
+    nohup "$JAVA_BIN" -cp "$CP" com.ruoyi.RuoYiApplication --server.port="$BACKEND_PORT" $EXTRA_ARGS >>"$BACKEND_LOG" 2>&1 &
     BPID=$!
     echo "$BPID" > "$BACKEND_PIDFILE"
     ok "进程已拉起（PID=${BPID}），等待就绪（上限 ${WAIT_BACKEND}s）"

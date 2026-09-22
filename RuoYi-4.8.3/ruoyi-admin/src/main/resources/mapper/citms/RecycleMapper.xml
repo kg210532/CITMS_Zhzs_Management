@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.citms.mapper.RecycleMapper">
+
+    <resultMap id="RecycleBinResult" type="com.ruoyi.citms.domain.RecycleBin">
+        <id     property="id"            column="id"/>
+        <result property="recycleId"     column="recycle_id"/>
+        <result property="businessId"    column="business_id"/>
+        <result property="businessType"  column="business_type"/>
+        <result property="originalData"  column="original_data"/>
+        <result property="deleteBy"      column="delete_by"/>
+        <result property="deleteTime"    column="delete_time"/>
+        <result property="restoreStatus" column="restore_status"/>
+        <result property="isDeleted"     column="is_deleted"/>
+        <result property="createBy"      column="create_by"/>
+        <result property="createTime"    column="create_time"/>
+        <result property="updateBy"      column="update_by"/>
+        <result property="updateTime"    column="update_time"/>
+    </resultMap>
+
+    <sql id="whereClause">
+        <where>
+            is_deleted = 0
+            <if test="businessType != null and businessType != ''"> AND business_type = #{businessType} </if>
+            <if test="restoreStatus != null and restoreStatus != ''"> AND restore_status = #{restoreStatus} </if>
+            <if test="keyword != null and keyword != ''"> AND (CAST(business_id AS CHAR) LIKE CONCAT('%', #{keyword}, '%') OR original_data LIKE CONCAT('%', #{keyword}, '%')) </if>
+        </where>
+    </sql>
+
+    <insert id="insertRecycleBin" parameterType="com.ruoyi.citms.domain.RecycleBin" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO citms_recycle_bin
+        (recycle_id, business_id, business_type, original_data, delete_by, delete_time, restore_status, is_deleted, create_by, create_time)
+        VALUES
+        (#{recycleId}, #{businessId}, #{businessType}, #{originalData}, #{deleteBy}, #{deleteTime}, #{restoreStatus}, 0, #{createBy}, #{createTime})
+    </insert>
+
+    <select id="selectByRecycleId" resultMap="RecycleBinResult">
+        SELECT id, recycle_id, business_id, business_type, original_data,
+               delete_by, delete_time, restore_status, is_deleted,
+               create_by, create_time, update_by, update_time
+        FROM citms_recycle_bin
+        WHERE recycle_id = #{recycleId} AND is_deleted = 0
+    </select>
+
+    <select id="selectRecycleList" resultMap="RecycleBinResult">
+        SELECT id, recycle_id, business_id, business_type, original_data,
+               delete_by, delete_time, restore_status, is_deleted,
+               create_by, create_time, update_by, update_time
+        FROM citms_recycle_bin
+        <include refid="whereClause"/>
+        ORDER BY delete_time DESC
+        LIMIT #{offset}, #{limit}
+    </select>
+
+    <select id="countRecycleList" resultType="int">
+        SELECT COUNT(*)
+        FROM citms_recycle_bin
+        <include refid="whereClause"/>
+    </select>
+
+    <update id="updateRestoreStatus">
+        UPDATE citms_recycle_bin
+        SET restore_status = #{restoreStatus}, update_by = #{updateBy}, update_time = NOW()
+        WHERE recycle_id = #{recycleId} AND is_deleted = 0
+    </update>
+
+    <delete id="hardDeleteByRecycleId">
+        DELETE FROM citms_recycle_bin WHERE recycle_id = #{recycleId}
+    </delete>
+
+</mapper>

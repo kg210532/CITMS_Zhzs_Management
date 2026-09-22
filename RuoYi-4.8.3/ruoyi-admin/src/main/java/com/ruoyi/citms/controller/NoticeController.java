@@ -17,6 +17,7 @@ import com.ruoyi.common.core.page.TableDataInfo;
 import com.ruoyi.common.enums.BusinessType;
 import com.ruoyi.common.utils.ShiroUtils;
 import com.ruoyi.common.utils.poi.ExcelUtil;
+import com.ruoyi.common.core.domain.entity.SysDictData;
 import com.ruoyi.citms.domain.Notice;
 import com.ruoyi.citms.service.INoticeService;
 
@@ -107,5 +108,38 @@ public class NoticeController extends BaseController
         List<Notice> list = noticeService.selectNoticeList(notice);
         ExcelUtil<Notice> util = new ExcelUtil<Notice>(Notice.class);
         util.exportExcel(response, list, "通知公告");
+    }
+
+    // ==================== 公告类型管理（字典 citms_notice_type） ====================
+
+    @RequiresPermissions("citms:notice:type")
+    @GetMapping("/type/list")
+    public AjaxResult typeList()
+    {
+        return AjaxResult.success(noticeService.selectNoticeTypeList());
+    }
+
+    @RequiresPermissions("citms:notice:type")
+    @Log(title = "公告类型", businessType = BusinessType.INSERT)
+    @PostMapping("/type/add")
+    public AjaxResult typeAdd(SysDictData dictData)
+    {
+        return toAjax(noticeService.insertNoticeType(dictData));
+    }
+
+    @RequiresPermissions("citms:notice:type")
+    @Log(title = "公告类型", businessType = BusinessType.UPDATE)
+    @PostMapping("/type/edit")
+    public AjaxResult typeEdit(SysDictData dictData)
+    {
+        return toAjax(noticeService.updateNoticeType(dictData));
+    }
+
+    @RequiresPermissions("citms:notice:type")
+    @Log(title = "公告类型", businessType = BusinessType.DELETE)
+    @PostMapping("/type/remove")
+    public AjaxResult typeRemove(@RequestParam("dictCode") Long dictCode)
+    {
+        return toAjax(noticeService.deleteNoticeType(dictCode));
     }
 }

@@ -30,9 +30,11 @@ import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.common.core.text.Convert;
 import com.ruoyi.common.utils.ShiroUtils;
 import com.ruoyi.common.utils.StringUtils;
+import com.alibaba.fastjson.JSON;
 import com.ruoyi.citms.domain.TaxData;
 import com.ruoyi.citms.mapper.TaxDataMapper;
 import com.ruoyi.citms.service.ITaxDataService;
+import com.ruoyi.citms.service.IRecycleService;
 
 /**
  * 税务数据 业务实现
@@ -45,7 +47,11 @@ public class TaxDataServiceImpl implements ITaxDataService
     @Autowired
     private TaxDataMapper taxDataMapper;
 
-    /** 最近一次导入的错误报告文件（线程级，供控制器下载后清除） */
+    // P9-4: 回收站快照
+    @Autowired
+    private IRecycleService recycleService;
+
+    /** 最近一次导入的错误报告文件（thread-level, for controller download then clear） */
     private final ThreadLocal<File> importErrorReport = new ThreadLocal<>();
 
     @Override
@@ -153,6 +159,15 @@ public class TaxDataServiceImpl implements ITaxDataService
             if (taxDataMapper.selectTaxDataByIdAuth(taxData) == null)
             {
                 throw new ServiceException("您没有该数据的权限，请联系管理员添加权限");
+            }
+        }
+        // P9-4: 删除前写入回收站快照
+        for (String idStr : idArray)
+        {
+            TaxData entity = taxDataMapper.selectTaxDataById(Long.valueOf(idStr));
+            if (entity != null)
+            {
+                recycleService.snapshotAndDelete("TAX", Long.valueOf(idStr), JSON.toJSONString(entity));
             }
         }
         return taxDataMapper.deleteTaxDataByIds(Convert.toStrArray(ids));

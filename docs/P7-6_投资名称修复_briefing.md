@@ -1,7 +1,8 @@
 # P7-6 修复 Briefing · 建设列表「所属招商项目」显示"—"
 
 > 用途：把下方代码块整体复制到**新开的** WorkBuddy 窗口（本地 Qwen3.8 / 阿千）。
-> 前提：`bash start-llm.sh` 已启动（llama-server 监听 8080），否则本地模型不可用。
+> 前提：`bash ~/.workbuddy/citms-local-llm/start-llm.sh` 已启动（llama-server 监听 8080），否则本地模型不可用。
+> （2026-09-15：本地 LLM 启动脚本已隔离出项目目录，三个脚本现同位于 `~/.workbuddy/citms-local-llm/`。）
 > 根因与改动位置均由宿主侧实测定位，阿千**不需要探索**。
 
 ---

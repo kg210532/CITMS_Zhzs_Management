@@ -43,3 +43,25 @@ export function withdrawNotice(id) {
 export function exportNotice(query) {
   return request({ url: BASE + '/export', method: 'post', data: query, responseType: 'blob' })
 }
+
+// ==================== 公告类型管理（字典 citms_notice_type） ====================
+
+// 类型列表
+export function listNoticeType() {
+  return request({ url: BASE + '/type/list', method: 'get' })
+}
+
+// 新增类型
+export function addNoticeType(data) {
+  return request({ url: BASE + '/type/add', method: 'post', data })
+}
+
+// 修改类型
+export function editNoticeType(data) {
+  return request({ url: BASE + '/type/edit', method: 'post', data })
+}
+
+// 删除类型
+export function removeNoticeType(dictCode) {
+  return request({ url: BASE + '/type/remove', method: 'post', data: { dictCode } })
+}

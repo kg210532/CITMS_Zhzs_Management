@@ -1,6 +1,7 @@
 package com.ruoyi.citms.service;
 
 import java.util.List;
+import com.ruoyi.common.core.domain.entity.SysDictData;
 import com.ruoyi.citms.domain.Notice;
 
 /**
@@ -25,4 +26,18 @@ public interface INoticeService
 
     /** 撤回：PUBLISHED -> WITHDRAWN（带数据权限实体以做越权守卫） */
     int withdraw(Notice notice, String loginName);
+
+    // ==================== 公告类型管理（字典 citms_notice_type） ====================
+
+    /** 查询公告类型列表（字典数据，按 sort 排序） */
+    List<SysDictData> selectNoticeTypeList();
+
+    /** 新增公告类型（校验编码唯一性后写入字典） */
+    int insertNoticeType(SysDictData dictData);
+
+    /** 修改公告类型（仅允许改 label/sort/listClass/isDefault，锁定 dictType/value） */
+    int updateNoticeType(SysDictData dictData);
+
+    /** 删除公告类型（若已被公告引用则拒绝） */
+    int deleteNoticeType(Long dictCode);
 }

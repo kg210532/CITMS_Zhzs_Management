@@ -25,6 +25,9 @@ public interface InvestProjectMapper
     /** 新增 */
     public int insertInvestmentProject(InvestProject investProject);
 
+    /** P9-4: 回收站恢复 — 将逻辑删除行恢复为活跃 */
+    int undeleteById(Long id);
+
     /** 编辑（仅更新业务字段，保留上报人/部门/编号/创建信息） */
     public int updateInvestmentProject(InvestProject investProject);
 

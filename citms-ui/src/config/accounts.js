@@ -19,4 +19,88 @@ export function resolveAccount(username) {
   return { roleKey: 'guest', roleLabel: username || '未知用户', desc: '' }
 }
 
+// =====================================================================
+// 角色 → 权限标识映射（P8-4 权限与菜单收口）
+// 与后端 sys_menu.perms + sys_role_menu 授权对齐。
+// admin 角色拥有全部权限（后端 Shiro 直接放行）。
+// =====================================================================
+const ROLE_PERMS = {
+  admin: new Set([
+    'citms:invest:list','citms:invest:report','citms:invest:verify',
+    'citms:construct:list','citms:construct:report','citms:construct:verify',
+    'citms:land:list','citms:land:report','citms:land:verify',
+    'citms:tax:list','citms:tax:report',
+    'citms:audit:list','citms:audit:report',
+    'citms:notice:list','citms:notice:report','citms:notice:type',
+    'citms:attachment:list','citms:attachment:report',
+    'citms:message:list','citms:message:read',
+    'citms:recycle:list','citms:recycle:query','citms:recycle:restore','citms:recycle:purge',
+    'citms:home:view',
+    'citms:dc:invest','citms:dc:construct','citms:dc:land',
+    'citms:stat:invest','citms:stat:construct','citms:stat:land'
+  ]),
+  reporter: new Set([
+    'citms:invest:list','citms:invest:report','citms:invest:verify',
+    'citms:construct:list','citms:construct:report','citms:construct:verify',
+    'citms:land:list','citms:land:report','citms:land:verify',
+    'citms:tax:list','citms:tax:report',
+    'citms:notice:list','citms:notice:report','citms:notice:type',
+    'citms:attachment:list','citms:attachment:report',
+    'citms:message:list','citms:message:read',
+    'citms:home:view',
+    'citms:dc:invest','citms:dc:construct','citms:dc:land'
+  ]),
+  auditor: new Set([
+    'citms:invest:list','citms:invest:report','citms:invest:verify',
+    'citms:construct:list','citms:construct:report','citms:construct:verify',
+    'citms:land:list','citms:land:report','citms:land:verify',
+    'citms:tax:list','citms:tax:report',
+    'citms:audit:list','citms:audit:report',
+    'citms:notice:list','citms:notice:report','citms:notice:type',
+    'citms:attachment:list','citms:attachment:report',
+    'citms:message:list','citms:message:read',
+    'citms:home:view',
+    'citms:dc:invest','citms:dc:construct','citms:dc:land'
+  ]),
+  analyst: new Set([
+    'citms:invest:list','citms:construct:list','citms:land:list',
+    'citms:tax:list',
+    'citms:attachment:list',
+    'citms:message:list','citms:message:read',
+    'citms:home:view',
+    'citms:dc:invest','citms:dc:construct','citms:dc:land',
+    'citms:stat:invest','citms:stat:construct','citms:stat:land'
+  ]),
+  leader: new Set([
+    'citms:invest:list','citms:construct:list','citms:land:list',
+    'citms:tax:list',
+    'citms:audit:list','citms:audit:report',
+    'citms:notice:list',
+    'citms:attachment:list',
+    'citms:message:list','citms:message:read',
+    'citms:home:view',
+    'citms:dc:invest','citms:dc:construct','citms:dc:land',
+    'citms:stat:invest','citms:stat:construct','citms:stat:land'
+  ]),
+  viewer: new Set([
+    'citms:invest:list','citms:construct:list','citms:land:list',
+    'citms:tax:list',
+    'citms:notice:list',
+    'citms:attachment:list',
+    'citms:message:list','citms:message:read',
+    'citms:home:view',
+    'citms:dc:invest','citms:dc:construct','citms:dc:land',
+    'citms:stat:invest','citms:stat:construct','citms:stat:land'
+  ])
+}
+
+// 判断角色是否持有某权限标识
+export function hasPermi(roleKey, perm) {
+  if (!perm) return true
+  const set = ROLE_PERMS[roleKey]
+  if (set === null) return true // admin
+  if (!set) return false // unknown role
+  return set.has(perm)
+}
+
 export default DEMO_ACCOUNTS

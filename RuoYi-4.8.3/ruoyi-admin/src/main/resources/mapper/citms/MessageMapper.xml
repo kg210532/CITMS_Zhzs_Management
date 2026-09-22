@@ -4,6 +4,21 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.ruoyi.citms.mapper.MessageMapper">
 
+    <resultMap id="MessageResult" type="com.ruoyi.citms.domain.Message">
+        <id     property="id"           column="id"/>
+        <result property="msgId"        column="msg_id"/>
+        <result property="msgType"      column="msg_type"/>
+        <result property="title"        column="title"/>
+        <result property="content"      column="content"/>
+        <result property="businessId"   column="business_id"/>
+        <result property="businessType" column="business_type"/>
+        <result property="senderId"     column="sender_id"/>
+        <result property="level"        column="level"/>
+        <result property="createTime"   column="create_time"/>
+        <result property="isRead"       column="is_read"/>
+        <result property="readTime"     column="read_time"/>
+    </resultMap>
+
     <!-- 站内消息写入（P4 超时提醒）；create_time 复用 BaseEntity -->
     <insert id="insertMessage" parameterType="com.ruoyi.citms.domain.Message" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO citms_message
@@ -19,5 +34,45 @@
         VALUES
         (#{msgId}, #{receiverId}, 0, #{readTime}, #{createTime})
     </insert>
+
+    <!-- P9-2: 当前用户收到的消息列表（JOIN receiver 取 is_read/read_time） -->
+    <select id="selectMessageListByReceiver" resultMap="MessageResult">
+        SELECT m.id, m.msg_id, m.msg_type, m.title, m.content,
+               m.business_id, m.business_type, m.sender_id, m.level,
+               m.create_time, r.is_read, r.read_time
+        FROM citms_message_receiver r
+        INNER JOIN citms_message m ON m.msg_id = r.msg_id
+        WHERE r.receiver_id = #{receiverId}
+        ORDER BY m.create_time DESC
+        LIMIT #{offset}, #{limit}
+    </select>
+
+    <!-- P9-2: 消息总数 -->
+    <select id="countMessagesByReceiver" resultType="int">
+        SELECT COUNT(*)
+        FROM citms_message_receiver
+        WHERE receiver_id = #{receiverId}
+    </select>
+
+    <!-- P9-2: 未读数 -->
+    <select id="countUnreadByReceiver" resultType="int">
+        SELECT COUNT(*)
+        FROM citms_message_receiver
+        WHERE receiver_id = #{receiverId} AND is_read = 0
+    </select>
+
+    <!-- P9-2: 标记单条已读 -->
+    <update id="markRead">
+        UPDATE citms_message_receiver
+        SET is_read = 1, read_time = NOW()
+        WHERE msg_id = #{msgId} AND receiver_id = #{receiverId} AND is_read = 0
+    </update>
+
+    <!-- P9-2: 全部标记已读 -->
+    <update id="markAllRead">
+        UPDATE citms_message_receiver
+        SET is_read = 1, read_time = NOW()
+        WHERE receiver_id = #{receiverId} AND is_read = 0
+    </update>
 
 </mapper>

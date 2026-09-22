@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { getUsername, setUsername, clearAuth } from '@/utils/auth'
-import { resolveAccount } from '@/config/accounts'
+import { resolveAccount, hasPermi } from '@/config/accounts'
 import { login as loginApi, logout as logoutApi } from '@/api/login'
 
 export const useUserStore = defineStore('user', {
@@ -11,7 +11,9 @@ export const useUserStore = defineStore('user', {
   }),
   getters: {
     isLoggedIn: (s) => !!s.username,
-    roleLabel: (s) => s.role.roleLabel
+    roleLabel: (s) => s.role.roleLabel,
+    // P8-4: 判断当前角色是否持有某权限标识
+    hasPermi: (s) => (perm) => hasPermi(s.role.roleKey, perm)
   },
   actions: {
     async login(payload) {

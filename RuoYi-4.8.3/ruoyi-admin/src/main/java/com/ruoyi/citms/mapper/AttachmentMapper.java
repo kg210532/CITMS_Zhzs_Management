@@ -28,4 +28,7 @@ public interface AttachmentMapper
 
     /** 按业务关联逻辑删除（业务记录被删时级联清理附件） */
     int deleteByBusiness(@Param("businessType") String businessType, @Param("businessId") Long businessId);
+
+    /** 按业务关联恢复附件（回收站 restore 时调用） */
+    int restoreByBusiness(@Param("businessType") String businessType, @Param("businessId") Long businessId);
 }

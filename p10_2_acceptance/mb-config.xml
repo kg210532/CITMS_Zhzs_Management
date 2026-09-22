@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE configuration PUBLIC "-//mybatis.org//DTD Config 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-config.dtd">
+<configuration>
+  <settings>
+    <setting name="mapUnderscoreToCamelCase" value="false"/>
+  </settings>
+  <environments default="accept">
+    <environment id="accept">
+      <transactionManager type="JDBC"/>
+      <dataSource type="UNPOOLED">
+        <property name="driver" value="com.mysql.cj.jdbc.Driver"/>
+        <!-- 连接参数由 TaskProbe 从环境变量注入；缺省值见 TaskProbe.DB_URL/DB_USER/DB_PWD -->
+        <property name="url" value="${db.url}"/>
+        <property name="username" value="${db.user}"/>
+        <property name="password" value="${db.pwd}"/>
+      </dataSource>
+    </environment>
+  </environments>
+  <mappers>
+    <mapper resource="mapper/citms/AuditMapper.xml"/>
+    <mapper resource="mapper/citms/MessageMapper.xml"/>
+    <mapper resource="mapper/citms/HolidayMapper.xml"/>
+  </mappers>
+</configuration>

@@ -29,8 +29,8 @@
         <div class="table-card__head">
           <span class="table-card__title">通知公告列表</span>
           <div class="table-card__tools">
-            <el-button type="primary" @click="handleAdd">新增</el-button>
-            <el-button @click="handleExport">导出</el-button>
+            <el-button v-if="canReport" type="primary" @click="handleAdd">新增</el-button>
+            <el-button v-if="canReport" @click="handleExport">导出</el-button>
           </div>
         </div>
       </template>
@@ -47,12 +47,13 @@
           <template #default="{ row }"><dict-tag type="citms_notice_status" :value="row.status" /></template>
         </el-table-column>
         <el-table-column prop="publishTime" label="发布时间" width="160" />
-        <el-table-column label="操作" width="200" fixed="right" align="center">
+        <el-table-column label="操作" width="240" fixed="right" align="center">
           <template #default="{ row }">
-            <el-button link type="primary" @click="handleEdit(row)">编辑</el-button>
-            <el-button link type="success" v-if="row.status !== 'PUBLISHED'" @click="handlePublish(row)">发布</el-button>
-            <el-button link type="warning" v-if="row.status === 'PUBLISHED'" @click="handleWithdraw(row)">撤回</el-button>
-            <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
+            <el-button link type="info" @click="handlePreview(row)">预览</el-button>
+            <el-button v-if="canReport" link type="primary" @click="handleEdit(row)">编辑</el-button>
+            <el-button v-if="canReport && row.status !== 'PUBLISHED'" link type="success" @click="handlePublish(row)">发布</el-button>
+            <el-button v-if="canReport && row.status === 'PUBLISHED'" link type="warning" @click="handleWithdraw(row)">撤回</el-button>
+            <el-button v-if="canReport" link type="danger" @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -99,7 +100,17 @@
           </el-col>
           <el-col :span="24">
             <el-form-item label="公告详情" prop="content">
-              <el-input v-model="form.content" type="textarea" :rows="6" placeholder="支持富文本（入库前服务端白名单清洗）" />
+              <div class="editor-wrap">
+                <Toolbar :editor="editorRef" :defaultConfig="toolbarConfig" mode="default" class="editor-toolbar" />
+                <Editor
+                  v-model="form.content"
+                  :defaultConfig="editorConfig"
+                  mode="default"
+                  class="editor-content"
+                  @onCreated="handleEditorCreated"
+                  @onChange="(e) => (editorValue = e.getHtml())"
+                />
+              </div>
             </el-form-item>
           </el-col>
         </el-row>
@@ -109,16 +120,83 @@
         <el-button type="primary" :loading="submitting" @click="submitForm">确定</el-button>
       </template>
     </el-dialog>
+
+    <!-- 富文本预览弹窗 -->
+    <el-dialog title="公告预览" v-model="previewVisible" width="720px" append-to-body>
+      <div class="preview-box" v-html="sanitizedPreview"></div>
+      <template #footer>
+        <el-button @click="previewVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useDict } from '@/composables/useDict'
+import { useUserStore } from '@/store/user'
 import { listNotice, getNotice, addNotice, editNotice, removeNotice, publishNotice, withdrawNotice, exportNotice } from '@/api/notice'
+import { Editor, Toolbar } from '@wangeditor/editor-for-vue'
+import '@wangeditor/editor/dist/css/style.css'
+
+const userStore = useUserStore()
+const canReport = computed(() => userStore.hasPermi('citms:notice:report'))
 
 const { citms_notice_type, citms_notice_status } = useDict('citms_notice_type', 'citms_notice_status')
+
+// ==================== wangEditor 富文本 ====================
+const editorRef = ref(null)
+let editorInstance = null
+const editorValue = ref('')
+const toolbarConfig = {
+  toolbarKeys: [
+    'bold', 'italic', 'underline', 'through', 'color', 'bgColor',
+    '|',
+    'bulletedList', 'numberedList', 'todo',
+    '|',
+    'quote', 'codeBlock',
+    '|',
+    'insertLink', 'uploadImage',
+    '|',
+    'undo', 'redo',
+    '|',
+    'fullScreen'
+  ]
+}
+const editorConfig = {
+  placeholder: '请输入公告内容（支持富文本，入库前服务端白名单清洗）',
+  MAX_LENGTH: 100000
+}
+function handleEditorCreated(editor) {
+  editorInstance = editor
+}
+onBeforeUnmount(() => {
+  if (editorInstance) {
+    editorInstance.destroy()
+    editorInstance = null
+  }
+})
+
+// 预览：前端转义双保险（T-12），仅渲染已清洗数据
+const previewVisible = ref(false)
+const sanitizedPreview = ref('')
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+}
+function handlePreview(row) {
+  // 后端已 Jsoup 清洗；前端再做一次危险标签/属性剥离防残留（双保险 T-12）
+  let html = row.content || ''
+  // 剥离 script/style/iframe/object/embed 及 on* event attrs
+  html = html.replace(/<\s*(script|style|iframe|object|embed|form)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
+  html = html.replace(/<\s*(script|style|iframe|object|embed|form)[^>]*\/?\s*>/gi, '')
+  html = html.replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+  html = html.replace(/(href|src)\s*=\s*(["']?)\s*(javascript|data):[^"'>]*/gi, '$1=$2#')
+  sanitizedPreview.value = html
+  previewVisible.value = true
+}
 
 const loading = ref(false)
 const submitting = ref(false)
@@ -167,11 +245,17 @@ function handleEdit(row) {
   getNotice(row.id).then((res) => {
     Object.assign(form, defaultForm(), res.data || {})
     dialogVisible.value = true
+    nextTick(() => {
+      if (editorInstance) editorInstance.setHtml(form.content || '')
+    })
   })
 }
 function resetForm() {
   Object.assign(form, defaultForm())
   formRef.value && formRef.value.clearValidate()
+  nextTick(() => {
+    if (editorInstance) editorInstance.clear()
+  })
 }
 function submitForm() {
   formRef.value.validate((valid) => {
@@ -228,4 +312,11 @@ onMounted(() => getList())
 .table-card__title { font-weight: 600; font-size: 15px; }
 .table-card__tools { display: flex; gap: 8px; }
 .pager { margin-top: 14px; justify-content: flex-end; }
+.editor-wrap { width: 100%; border: 1px solid #dcdfe6; border-radius: 4px; overflow: hidden; }
+.editor-toolbar { border-bottom: 1px solid #dcdfe6; }
+.editor-content { height: 320px; overflow-y: auto; }
+.preview-box { max-height: 60vh; overflow-y: auto; line-height: 1.7; word-break: break-word; }
+.preview-box :deep(img) { max-width: 100%; }
+.preview-box :deep(table) { border-collapse: collapse; }
+.preview-box :deep(td), .preview-box :deep(th) { border: 1px solid #dcdfe6; padding: 4px 8px; }
 </style>

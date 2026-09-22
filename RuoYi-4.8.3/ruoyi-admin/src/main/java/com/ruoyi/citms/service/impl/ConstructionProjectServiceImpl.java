@@ -21,11 +21,13 @@ import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.common.core.text.Convert;
 import com.ruoyi.common.utils.ShiroUtils;
 import com.ruoyi.common.utils.StringUtils;
+import com.alibaba.fastjson.JSON;
 import com.ruoyi.citms.domain.ConstructionProject;
 import com.ruoyi.citms.domain.InvestProject;
 import com.ruoyi.citms.mapper.ConstructionProjectMapper;
 import com.ruoyi.citms.service.IConstructionProjectService;
 import com.ruoyi.citms.service.IInvestProjectService;
+import com.ruoyi.citms.service.IRecycleService;
 
 /**
  * 建设项目 业务实现
@@ -41,6 +43,10 @@ public class ConstructionProjectServiceImpl implements IConstructionProjectServi
     /** P6-2 从招商带入：注入招商 Service 读取父项（只读，不做数据权限守卫——带入仅预填，提交时走 add/edit 守卫） */
     @Autowired
     private IInvestProjectService investProjectService;
+
+    // P9-4: 回收站快照
+    @Autowired
+    private IRecycleService recycleService;
 
     @Override
     @DataScope(deptAlias = "i", userAlias = "i")
@@ -159,6 +165,15 @@ public class ConstructionProjectServiceImpl implements IConstructionProjectServi
             if (constructionProjectMapper.selectConstructionProjectByIdAuth(constructionProject) == null)
             {
                 throw new ServiceException("您没有该数据的权限，请联系管理员添加权限");
+            }
+        }
+        // P9-4: 删除前写入回收站快照
+        for (String idStr : idArray)
+        {
+            ConstructionProject entity = constructionProjectMapper.selectConstructionProjectById(Long.valueOf(idStr));
+            if (entity != null)
+            {
+                recycleService.snapshotAndDelete("CONSTRUCTION", Long.valueOf(idStr), JSON.toJSONString(entity));
             }
         }
         return constructionProjectMapper.deleteConstructionProjectByIds(Convert.toStrArray(ids));

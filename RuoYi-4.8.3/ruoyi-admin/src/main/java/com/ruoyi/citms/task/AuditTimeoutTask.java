@@ -1,8 +1,9 @@
 package com.ruoyi.citms.task;
 
-import java.util.Calendar;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -13,12 +14,14 @@ import com.ruoyi.citms.domain.AuditRecord;
 import com.ruoyi.citms.domain.Message;
 import com.ruoyi.citms.domain.MessageReceiver;
 import com.ruoyi.citms.mapper.AuditMapper;
+import com.ruoyi.citms.mapper.HolidayMapper;
 import com.ruoyi.citms.mapper.MessageMapper;
+import com.ruoyi.citms.util.WorkdayUtil;
 
 /**
  * 审核超时提醒定时任务（CITMS，P4）
  *
- * <p>每日扫描停留在 PENDING、且申请时间早于阈值（默认 3 天）的审核记录，
+ * <p>每日扫描停留在 PENDING、且申请时间早于阈值（默认 3 个工作日）的审核记录，
  * 向 citms_message 写一条 AUDIT 类型消息，并在 citms_message_receiver 绑定接收人。</p>
  *
  * <p><b>接收人口径（P4 约定）</b>：当前系统没有「审核人指派」数据，无法可靠解析出
@@ -35,7 +38,7 @@ public class AuditTimeoutTask
 {
     private static final Logger log = LoggerFactory.getLogger(AuditTimeoutTask.class);
 
-    /** 超过该自然日数仍未审核即触发提醒 */
+    /** 超过该工作天数仍未审核即触发提醒 */
     private static final int TIMEOUT_DAYS = 3;
 
     @Autowired
@@ -44,15 +47,31 @@ public class AuditTimeoutTask
     @Autowired
     private MessageMapper messageMapper;
 
+    @Autowired
+    private HolidayMapper holidayMapper;
+
     /**
      * 每天 09:00 执行一次。cron 由本类自带，未做配置化（P10 可改为读配置）。
      */
     @Scheduled(cron = "0 0 9 * * ?")
     public void remindPendingAudit()
     {
-        Calendar cal = Calendar.getInstance();
-        cal.add(Calendar.DAY_OF_MONTH, -TIMEOUT_DAYS);
-        Date beforeTime = cal.getTime();
+        Set<Date> nonWorkdays = new HashSet<>();
+        Set<Date> extraWorkdays = new HashSet<>();
+        if (holidayMapper != null)
+        {
+            List<Date> nonDates = holidayMapper.selectNonWorkdayDates();
+            if (nonDates != null)
+            {
+                nonWorkdays.addAll(nonDates);
+            }
+            List<Date> extraDates = holidayMapper.selectExtraWorkdayDates();
+            if (extraDates != null)
+            {
+                extraWorkdays.addAll(extraDates);
+            }
+        }
+        Date beforeTime = WorkdayUtil.addWorkdays(new Date(), TIMEOUT_DAYS, nonWorkdays, extraWorkdays);
 
         List<AuditRecord> pendingList = auditMapper.selectPendingTimeout(beforeTime);
         if (pendingList == null || pendingList.isEmpty())
