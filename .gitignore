@@ -96,3 +96,11 @@ bench/
 # 换一台机器即断链；node_modules/package.json 为本地安装产物。
 # → 同理「换机即不在」→ 本节。规则正文统一在项目根 AGENTS.md（唯一自动加载入口）。
 .opencode/
+
+######################################################################
+# 九、Python 运行时产物（e2e / 验收脚本执行产生；与 CITMS 交付物无关）
+__pycache__/
+*.pyc
+
+# CDP 探针测试副本（正式交付物为 docs/P10-4_cdp_probe.cjs，根目录副本不入库）
+citms-ui/cdp_probe.cjs
