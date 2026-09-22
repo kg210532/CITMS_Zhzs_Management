@@ -92,12 +92,13 @@ def sql_exec(sql):
 
 # ---------- assertion tracking ----------
 results = []
-def check(num, desc, cond, detail=""):
+def check(num, desc, cond, detail="", _sk=False):
     status = "PASS" if cond else "FAIL"
-    results.append((num, desc, bool(cond), detail))
+    results.append((num, desc, bool(cond), detail, _sk))
     print("  [%2d] %-56s %s %s" % (num, desc, status, detail))
 
 def skip(num, desc, reason):
+    results.append((num, desc, False, reason, True))
     print("  [%2d] %-56s SKIP %s" % (num, desc, reason))
 
 # ============================================================
@@ -554,12 +555,13 @@ def main():
 
     # ---------- summary ----------
     print("\n" + "=" * 72)
-    passed = sum(1 for r in results if r[2])
-    failed = [r for r in results if not r[2]]
-    print("结果: %d/%d PASS, %d FAIL" % (passed, len(results), len(failed)))
+    passed = sum(1 for r in results if r[2] and not r[-1])
+    skipped = sum(1 for r in results if r[-1])
+    failed = [r for r in results if not r[2] and not r[-1]]
+    print("结果: %d PASS, %d SKIP, %d FAIL" % (passed, skipped, len(failed)))
     if failed:
         print("\n失败项:")
-        for num, desc, cond, detail in failed:
+        for num, desc, cond, detail, _skipped in failed:
             print("  [%2d] %s — %s" % (num, desc, detail))
     print("=" * 72)
     sys.exit(0 if not failed else 1)

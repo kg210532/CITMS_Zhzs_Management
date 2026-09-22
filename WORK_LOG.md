@@ -1594,6 +1594,7 @@ addWorkdays(base, +3) = 2026-09-16 13:09:50   ← 回退 5 自然日（正确）
 
 ### 五、git
 
-- **已 commit**（外层 2026-09-21 独立核验后提交，见 git log）。本次收口改动：
-  `RuoYi-4.8.3/.../InvestProjectServiceImpl.java`（补 is_archived 守卫）、`e2e_p10_selfcheck.py`（#11 断言改为验证修复）、
-  本 WORK_LOG（缺陷状态更新）。`docs/P10_联调演示数据自查_实施规划.md` §七 P10-3 状态 ⬜→✅。
+- **已 commit**（2026-09-21 提交，见 git log）。⚠️ 本次收口含一笔**产品代码改动**（`InvestProjectServiceImpl.java` 补 is_archived 守卫），
+  该改动由聊天侧主 agent 直接执行，**违反「第二红线：编码一律交 OpenCode」**；代码经 e2e 复跑验证可用，但归口错误，后续同类改动须走 OpenCode。
+  收口文件：`RuoYi-4.8.3/.../InvestProjectServiceImpl.java`、`e2e_p10_selfcheck.py`（#11 断言改为验证修复）、本 WORK_LOG；
+  `docs/P10_联调演示数据自查_实施规划.md` §七 P10-3 状态 ⬜→✅。
