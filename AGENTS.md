@@ -3,7 +3,8 @@
 > 本文件由 OpenCode 从项目根**自动发现并注入**（`AGENTS.md` 是唯一自动加载入口；
 > `opencode.jsonc` 的 `instructions` 在 1.18.x 只被透传、不生效）。
 > 项目：RuoYi 4.8.3 + Vue3 税收项目管理（CITMS）。模型：本地 Qwen3.8（阿千，127.0.0.1:8080）。审查者：陈。
-> 详细规划见 `docs/P10_联调演示数据自查_实施规划.md`（P9 已收口，见 `docs/P9_公告附件回收站_实施规划.md`）。
+> **当前状态：P0~P10 全部收口，HEAD = `v1.0-P10-integration-demo-selfcheck`（2026-09-22 已合并 master）。P11 未立项。**
+> 阶段规划见 `docs/P10_联调演示数据自查_实施规划.md`（P9：`docs/P9_公告附件回收站_实施规划.md`）。
 
 ## 〇、成本纪律（先读这条，它决定你这一轮要花多少分钟）
 
@@ -58,7 +59,7 @@
    ```
 
    - **基线 tag 不要写死**：`git describe --tags --abbrev=0` 自动取当前最新可达 tag
-     （现为 `v0.9-P8-datacenter`；P9 收尾打完 `v0.9-P9-notice-file-recycle` 后自动跟随，模板无需修改）。
+     （现为 `v1.0-P10-integration-demo-selfcheck`；下一阶段收尾后自动跟随，模板无需修改）。
    - ⚠️ **`git diff <tag>..HEAD` 必须带 `--stat`**：实测不带 `--stat` 是全量 **31 文件 / 2802 行**，
      直接 dump 会一次吃掉巨量上下文，正撞本条第 1、2 项的禁令。
 
@@ -120,7 +121,11 @@
    - ✅ 写法：`bash cat >> file <<'SQLEOF' … SQLEOF` **分段追加**（8 KB ≈ 3.5k tok，留 4.5 倍余量）。
    - ❌ 别抬 `limit.output` —— 只把单轮损失翻倍；要治的是**单轮输出体积**。
 
-## 一、最高红线（违反即返工，P9 规划 R-1 / R-2）
+## 一、最高红线（违反即返工；路径白名单以**当前阶段任务书**为准）
+
+> ⚠️ 下方「只改」清单是 **P9 阶段**写的（故出现 `views/{notice,file,recycle}` 与 `sql/p9_01_*.sql`）。
+> P10 已把白名单扩到 `sql/p10_*.sql`、`e2e_p10_*.py`、`p10_2_acceptance/` 等；**P11 未立项，开工前先按新任务书重写本清单**。
+> 不变的是三条硬约束：只动 `com.ruoyi.citms` 与 `citms-ui/src/**`、不碰若依原生模块、禁新依赖。
 
 - 只改：`com.ruoyi.citms` 包下；`citms-ui/src/views/{notice,file,recycle}/`；`citms-ui/src/api/{notice,file,recycle}.js`；`citms-ui/src/config/menu.js`；`citms-ui/src/router/index.js`；`citms-ui/src/config/accounts.js`；`sql/p9_01_*.sql`。
 - 不碰：`com.ruoyi.system` / `framework` / `common` 的现有文件。
@@ -188,20 +193,38 @@
   ⑤ **手工构造 git 内部状态**（临时 index / 直接写 ref 文件 / 硬编码文件模式）—— 见上一条红线。
 - 建 PR / 查 issue 用 `gh` CLI（本机已登录 kg210532）。存量库只跑 `p5_01/03/04/05`，禁 `p1_01` 与 `p5_02`。
 
-## 六、P10 当前任务（联调 + 演示数据 + 自查）
+## 六、阶段状态（P0~P10 已收口，P11 未立项）
 
-- 4 子任务（每个独立会话）：P10-1 演示数据 / P10-2 超时提醒工作日修正（+条件配置表）/ P10-3 自查清单 18 项 e2e / P10-4 交付文档+门禁+tag。
-- 硬验收：① 四类业务各 20~30 条覆盖全状态机 + 5~8 待审 + 3~5 驳回；② 超时提醒按工作日计算（排除周末+节假日）；③ §6.7 自查清单 18 项全绿（#12 导出性能以 1000 行代理，1 万条导入暂缓）。
-- 收尾打 tag `v1.0-P10-integration-demo-selfcheck`，分支 `feature/p10-integration-demo-selfcheck`，未合 master。
+### P10 已收口（2026-09-22）
+
+- 4 子任务全部完成：P10-1 演示数据 / P10-2 超时提醒工作日修正 / P10-3 自查清单 18 项 e2e / P10-4 交付文档+6 门禁+tag。
+- 实测结果：四类业务 招商 28 / 建设 24 / 土地 24 / 税务 31（待审 7、驳回 3）；超时提醒改三段工作日判据（排除周末+法定节假日，含调休上班）；
+  自查清单 **17 PASS + 1 SKIP**（`e2e_p10_selfcheck.py:558` 已把 SKIP 从 PASS 剔除；#2 前端菜单归门禁⑥ headless CDP，**#12 导出性能以 1000 行代理、1 万条导入暂缓**）。
+- tag `v1.0-P10-integration-demo-selfcheck`（commit `0fa60fe`），分支 `feature/p10-integration-demo-selfcheck`，
+  **已于 2026-09-22 合并 master 并推送**（merge `163345b` → 文档收尾 `d299c5d`）。
 - 规划文档：`docs/P10_联调演示数据自查_实施规划.md`。
+- ⚠️ 遗留（**未做，勿当已完成**）：① #12 一万条导入性能；② 真人浏览器交互（门禁⑥ 为 headless Edge CDP 替代）；
+  ③ Maven 层零单测（`src/test` 为空），验证全靠 e2e + `p10_2_acceptance/`。
 
 ### P9 已收口（2026-09-19）
 
 - 6 子任务全部完成：P9-1 公告收口 / P9-2 站内消息 / P9-3 附件收口 / P9-4 回收站 / P9-5 菜单权限 / P9-6 e2e+门禁（86/86 全绿）。
-- tag `v0.9-P9-notice-file-recycle`，分支 `feature/p9-notice-file-recycle`，未合 master。
+- tag `v0.9-P9-notice-file-recycle`，分支 `feature/p9-notice-file-recycle`。
+  **已随 P10 分支链进入 master**（`git merge-base --is-ancestor d465a4f HEAD` = YES，2026-10-27 核验）。
+- 同理 P5 / P8 分支提交均已是 master 祖先，「未合 master」的旧叙述一律作废。合并事实以 `git merge-base --is-ancestor` 为准，不看文档。
 
 ## 七、通用约定
 
 - 输出简体中文，偏好表格与要点；结论区分「实测」与「推算」。
 - 路径/字段/参数一律以源码为准；出错先怀疑自己的假设，不要猜。
 - 旧结论被证否要就地改写并标注依据，不要保留矛盾表述。
+
+### 本地模型看图（2026-10-07 起可用，2026-10-27 并入）
+
+- 服务必须带 `--vl` 启动才有视觉：`bash ~/macbook-local-llm/start-llm.sh --vl`
+  （默认档不带视觉，省 885 MB 内存；不做视觉任务就别加）。
+- 看图**只走这一条命令**，不要用 `Read` 打开图片、不要自己读图片字节：
+  `python3 ~/LocalLLM-Lab/bench/vl/vl_look.py --image <图片路径> --prompt "<问题>"`
+  （另支持 `--url "<http|file>"` 自动 headless 截图、`--screen` 截当前屏、`--json` 返回 token 与耗时）。
+- 成本：单图 **1024~4096** prompt token（1280×800 网页 ≈1.07k，3022×2130 全屏 ≈4.1k）。
+  → 长会话里限制每轮图片数，**不要往 100k+ 的会话塞大截图**；单图超 4096 token 会被截断。
