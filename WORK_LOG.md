@@ -1699,5 +1699,6 @@ v1.0-P10-integration-demo-selfcheck  ← HEAD
 
 - 改动文件 2 个：`AGENTS.md`（+28 / −7 行）、`docs/_AGENTS_pending.md`（+1 行记录、待补队列清空）。
 - 未做代码改动，未跑 e2e（本次不涉及可执行产物）。
-- **提交状态：未提交、未 push**（当前在 `master` 分支；按 §五 纪律，合 master 需用户显式指示，故留待用户裁决）。
+- **入库状态（已回填，2026-10-27 11:07）**：commit `6a7dc64`（分支 `docs/agents-drift-fix`）→ PR #2 → 合并 master `7b4b8ee`。
+  `git rev-list --left-right --count master...origin/master` = `0	0`（本地与远程一致，实测）。
 - 遗留（承接 P10）：① #12 一万条导入性能；② 真人浏览器交互；③ Maven 单测为零。
