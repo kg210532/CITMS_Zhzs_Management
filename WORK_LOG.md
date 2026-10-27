@@ -1669,3 +1669,35 @@ v1.0-P10-integration-demo-selfcheck  ← HEAD
 - **遗留登记**：① 交互式浏览器（填表登录+点击）受本地沙箱审批限制，门禁⑥改用 headless Edge CDP 替代完成；② #12 导出 1 万条性能测试按用户裁决暂缓，后续视需要补跑；③ 本阶段未创建 PR（沿用 P8/P9 先例，待用户指示是否合并 master）。
 - **红线核对（实测）**：`git diff v0.9-P9-notice-file-recycle..HEAD` 仅动 `com.ruoyi.citms`（task/util/mapper/service/impl）+ `sql/p10_01_demo_data.sql` + 允许前端路径 + `docs/**` + `e2e_p10_selfcheck.py` + 测试验收脚本；**零 `com/ruoyi/system|framework|common`、零 `p1_01`、零新依赖**。
 
+
+---
+
+## 2026-10-27 · AGENTS.md 状态漂移修正（纯文档，零代码改动）
+
+> 背景：P10 于 2026-09-22 收口并合并 master 后，`AGENTS.md` 仍停留在「P10 执行中 / 未合 master」的旧状态。
+> 该文件被 OpenCode 注入系统提示词最前面，漂移会直接误导下一个会话。本次在**无会话运行**时修正，重算代价为 0。
+
+### 一、漂移点与修正（4 处 + 1 项积压并入）
+
+| # | 位置 | 旧表述 | 修正为 | 核实依据 |
+|---|---|---|---|---|
+| 1 | 头部说明行 | 仅提「P9 已收口」 | 新增「P0~P10 全部收口，HEAD = `v1.0-P10-integration-demo-selfcheck`（09-22 已合并 master），P11 未立项」 | `git log --oneline -12` |
+| 2 | §〇 第 4 条 | 基线 tag「现为 `v0.9-P8-datacenter`；P9 收尾后自动跟随」 | 「现为 `v1.0-P10-integration-demo-selfcheck`」 | `git describe --tags --abbrev=0` |
+| 3 | §六 标题与正文 | 「P10 当前任务」＋「未合 master」＋「18 项全绿」 | 改「阶段状态（P0~P10 已收口）」＋「09-22 合并并推送」＋「17 PASS + 1 SKIP」，并新增「遗留（未做）」清单 | merge `163345b` → `d299c5d`；`e2e_p10_selfcheck.py:558` 已剔除 SKIP |
+| 4 | §六 P9 小节 | 「分支未合 master」 | 「已随 P10 分支链进入 master」，并声明 P5/P8 同理、合并事实一律以 `git merge-base --is-ancestor` 为准 | `git merge-base --is-ancestor d465a4f HEAD` = YES（P5/P8 提交同为 YES） |
+| 5 | §七 | 缺「本地模型看图」小节 | 并入 2026-10-07 积压条目（压缩为 3 条要点） | `ls ~/LocalLLM-Lab/bench/vl/vl_look.py` 存在（6.7 KB, 10-07）；`start-llm.sh:170` 有 `--vl` 分支 |
+
+- `docs/_AGENTS_pending.md`：待补队列已清空，并入记录追加 2026-10-27 一行。
+
+### 二、顺带核实的两件事（实测）
+
+1. **工作区无隐藏的 10 月开发产出**：`git status --porcelain` 仅 `docs/_AGENTS_pending.md` 一处未提交改动（即上述 10-07 积压条目）；
+   无 `sql/p11_*`、无 `docs/P11_*`、无新增 `e2e_*`。故「P10 之后还有开发」在文件系统层面不成立（除非改动从未落盘）。
+2. **零单测是事实**：`RuoYi-4.8.3/**/src/test` 下无任何 `.java`，验证全部依赖 e2e 脚本 + `p10_2_acceptance/`。
+
+### 三、结论 / 产出
+
+- 改动文件 2 个：`AGENTS.md`（+28 / −7 行）、`docs/_AGENTS_pending.md`（+1 行记录、待补队列清空）。
+- 未做代码改动，未跑 e2e（本次不涉及可执行产物）。
+- **提交状态：未提交、未 push**（当前在 `master` 分支；按 §五 纪律，合 master 需用户显式指示，故留待用户裁决）。
+- 遗留（承接 P10）：① #12 一万条导入性能；② 真人浏览器交互；③ Maven 单测为零。
