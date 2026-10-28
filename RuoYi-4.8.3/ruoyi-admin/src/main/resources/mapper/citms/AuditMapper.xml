@@ -121,6 +121,29 @@
         WHERE id = #{id} AND is_deleted = 0
     </update>
 
+    <!--
+      P11-1：审核结果的条件更新（DB 级 CAS）。
+      WHERE 带上 status = 'PENDING' —— 由数据库行锁 + 条件判断保证并发下只有
+      一个请求能把记录从 PENDING 改走，后到的更新命中 0 行。
+      并发语义依赖 MySQL「更新走当前读」：T2 的 UPDATE 会阻塞在 T1 的行锁上，
+      T1 提交后 T2 重新求值 WHERE，此时 status 已非 PENDING → rows=0。
+      注意：这里只更新审核结论列，不允许改 business_id/business_type 等归属列
+      （CAS 路径只承担状态流转，避免绕过 updateAudit 的白名单）。
+    -->
+    <update id="updateAuditStatusCas" parameterType="com.ruoyi.citms.domain.AuditRecord">
+        UPDATE citms_audit_record
+        SET status = #{status},
+            audit_result = #{auditResult},
+            auditor_id = #{auditorId},
+            audit_time = #{auditTime},
+            <if test="auditOpinion != null">audit_opinion = #{auditOpinion},</if>
+            update_by = #{updateBy},
+            update_time = #{updateTime}
+        WHERE id = #{id}
+          AND is_deleted = 0
+          AND status = 'PENDING'
+    </update>
+
     <update id="deleteAuditByIds" parameterType="Long[]">
         UPDATE citms_audit_record
         SET is_deleted = 1, update_time = NOW()

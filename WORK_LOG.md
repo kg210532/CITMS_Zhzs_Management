@@ -1702,3 +1702,40 @@ v1.0-P10-integration-demo-selfcheck  ← HEAD
 - **入库状态（已回填，2026-10-27 11:07）**：commit `6a7dc64`（分支 `docs/agents-drift-fix`）→ PR #2 → 合并 master `7b4b8ee`。
   `git rev-list --left-right --count master...origin/master` = `0	0`（本地与远程一致，实测）。
 - 遗留（承接 P10）：① #12 一万条导入性能；② 真人浏览器交互；③ Maven 单测为零。
+
+---
+
+## 2026-10-28 · P11-1a 审核引擎并发加固（DB 级 CAS + 状态回流补偿）
+
+> 依据：`docs/P11_代码评审报告.md` §2 P1-1（审核无 DB 级 CAS）、P1-4（回流吞异常）。
+> 分支：`feature/p11-1-audit-cas`。范围只做 ①CAS 与 ③补偿；**ADD 落表留给 P11-1b**。
+> 环境：本地 Qwen3.8（阿千）执行 + 外层窗口审查；后端 8081（`--no-captcha`），MySQL 5.7 @3307。
+
+### 一、问题与改法
+
+| # | 问题（原状） | 改法 | 判据 |
+|---|---|---|---|
+| P1-1 | `pass/reject` 是「读→判 PENDING→写」，`updateAudit` 的 WHERE 只有 `id + is_deleted` | 新增 `updateAuditStatusCas`：`WHERE id=? AND is_deleted=0 AND status='PENDING'`；`rows==0` 抛「该记录已被他人审核，请刷新后重试」→ 事务整体回滚，**不放行** writeBack/callback | 并发双审 1 成功 1 报错；主表 `version` 只 +1 |
+| P1-1 | 若加 `version` 列需同步改 4 处写入点、23 列 | **不加**：`status` 已是单调状态机，「从 PENDING 改走」天然只成功一次，等价一次性 CAS 标记 → 零 DDL | 存量数据无需迁移 |
+| P1-4 | `callbackAuditStatus` 捕获后只 `log.error`，业务表 `audit_status` 永久停在旧值 | 新增 `citms_audit_callback_retry` + 落表 + `AuditCallbackRetryTask`（cron `0 * * * * ?`）成功删行 / 连败 5 次置 `DEAD` + `log.error` | 人造不一致 31s 内自动纠正，补偿行归零 |
+| — | 回流 switch 在 Service 内，定时任务复用需复制 | 抽出 `AuditCallbackService`（**不吞异常**），在线路径与补偿路径共用同一份逻辑 | 两条路径行为一致 |
+
+设计取舍两处（已在 `docs/P11-1_执行说明.md` 记录）：① 补偿表比任务书多一列 `status`（WAITING/DEAD），否则「置 DEAD」无落点；② `rows==0` 也视为「未送达」，使「业务行不存在」这类不一致由静默转为可见（代价：回收站场景会产生待人工清理的 DEAD 行）。
+
+### 二、验收（4 项全绿，原始输出见提交说明）
+
+| # | 项 | 结果 |
+|---|---|---|
+| 1 | `e2e_p11_1_cas.py` A 段 并发双审 | 13/13 PASS（auditor1 vs leader1：1 成功 1 报错、`version` delta=1、`is_effective` 全 1） |
+| 2 | `e2e_p4_audit_test.py` 回归 | **16/16 PASS** |
+| 3 | `e2e_p10_selfcheck.py` 自查 | **18 PASS + 1 SKIP + 0 FAIL**（优于基线 17 PASS + 1 SKIP；19 个 check 全量通过） |
+| 4 | 回滚 + 补偿（同脚本 B/C 段） | B：`writeBackOnPass` 抛异常 → `status` 仍 PENDING、`result/auditor` 为 NULL；C：31s 自动纠正并删补偿行 |
+
+顺带实证评审报告 #12 的存疑项：`updateAuditStatusById`（回流）**不 bump version**，因此「主表只被写一次」可以用 `version` 增量严格判定。
+
+### 三、产出与遗留
+
+- 改 3 文件 / 增 8 文件（清单见 `docs/P11-1_执行说明.md` §四）；**未动** `system/framework/common`、`citms_audit_record` 表结构、前端。
+- 新增 SQL 只需跑 `sql/p11_01_audit_callback_retry.sql`（幂等 `CREATE TABLE IF NOT EXISTS`），**无 ALTER、禁跑 `p1_01`**。
+- 过程中两次「疑似回归」（P4 报「已有待审核记录」、P10 [10] 状态机 FAIL）经核查**均为本方脚本崩溃留下的 PENDING 残留导致**，清理后全绿；教训已写入 `docs/_AGENTS_pending.md`（3 条：`mysql -B` 的 NULL 打印、多表 DELETE 需 `-D ry`、e2e 必须还原共用业务行）。
+- 遗留：**P11-1b**（ADD 类审核通过后不落主表），另开会话处理。

@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.citms.mapper.AuditCallbackRetryMapper">
+
+    <!-- 显式 resultMap：本项目 mybatis 关闭了下划线转驼峰，必须逐列声明 -->
+    <resultMap type="com.ruoyi.citms.domain.AuditCallbackRetry" id="AuditCallbackRetryResult">
+        <id column="id" property="id"/>
+        <result column="business_type" property="businessType"/>
+        <result column="business_id" property="businessId"/>
+        <result column="target_status" property="targetStatus"/>
+        <result column="retry_count" property="retryCount"/>
+        <result column="status" property="status"/>
+        <result column="last_error" property="lastError"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_time" property="updateTime"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id, business_type, business_id, target_status, retry_count, status, last_error, create_time, update_time
+    </sql>
+
+    <!--
+      落补偿行。唯一键 uk_type_biz_status(business_type, business_id, target_status)
+      保证同一「业务对象 + 目标状态」只占一行：再次失败时重置为待重试而非堆行，
+      避免同一目标状态被多行并发重试。
+      ON DUPLICATE KEY UPDATE 为 MySQL 原生语法（5.7 可用）。
+    -->
+    <insert id="insertOrResetRetry" parameterType="com.ruoyi.citms.domain.AuditCallbackRetry">
+        INSERT INTO citms_audit_callback_retry
+        (business_type, business_id, target_status, retry_count, status, last_error, create_time, update_time)
+        VALUES
+        (#{businessType}, #{businessId}, #{targetStatus}, 0,
+         'WAITING', #{lastError}, #{createTime}, #{updateTime})
+        ON DUPLICATE KEY UPDATE
+            retry_count = 0,
+            status = 'WAITING',
+            last_error = VALUES(last_error),
+            update_time = VALUES(update_time)
+    </insert>
+
+    <!-- 待重试列表：只取 WAITING 且未达重试上限，按入表顺序（先到先试） -->
+    <select id="selectWaitingList" resultMap="AuditCallbackRetryResult">
+        SELECT <include refid="Base_Column_List"/>
+        FROM citms_audit_callback_retry
+        WHERE status = 'WAITING'
+          AND retry_count &lt; #{maxRetry}
+        ORDER BY id ASC
+        LIMIT 200
+    </select>
+
+    <update id="increaseRetry">
+        UPDATE citms_audit_callback_retry
+        SET retry_count = retry_count + 1,
+            last_error = #{lastError},
+            status = #{status},
+            update_time = #{updateTime}
+        WHERE id = #{id}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM citms_audit_callback_retry WHERE id = #{id}
+    </delete>
+
+    <select id="countByBusiness" resultType="int">
+        SELECT COUNT(1) FROM citms_audit_callback_retry
+        WHERE business_type = #{businessType} AND business_id = #{businessId}
+    </select>
+
+</mapper>

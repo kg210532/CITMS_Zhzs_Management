@@ -20,12 +20,10 @@ import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.citms.domain.AuditChangeDetail;
 import com.ruoyi.citms.domain.AuditFieldMeta;
 import com.ruoyi.citms.domain.AuditRecord;
+import com.ruoyi.citms.domain.AuditCallbackRetry;
+import com.ruoyi.citms.mapper.AuditCallbackRetryMapper;
 import com.ruoyi.citms.mapper.AuditChangeDetailMapper;
 import com.ruoyi.citms.mapper.AuditMapper;
-import com.ruoyi.citms.mapper.InvestProjectMapper;
-import com.ruoyi.citms.mapper.ConstructionProjectMapper;
-import com.ruoyi.citms.mapper.LandTransferMapper;
-import com.ruoyi.citms.mapper.TaxDataMapper;
 import com.ruoyi.citms.service.IAuditService;
 
 /**
@@ -51,18 +49,13 @@ public class AuditServiceImpl implements IAuditService
     @Autowired
     private AuditFieldRegistry auditFieldRegistry;
 
-    // P5 T4: 审核状态回流——各业务模块 Mapper
+    // P5 T4: 审核状态回流——回流逻辑已抽到 AuditCallbackService（P11-1，供定时补偿任务复用）
     @Autowired
-    private InvestProjectMapper investProjectMapper;
+    private AuditCallbackService auditCallbackService;
 
+    // P11-1: 回流失败补偿表
     @Autowired
-    private ConstructionProjectMapper constructionProjectMapper;
-
-    @Autowired
-    private LandTransferMapper landTransferMapper;
-
-    @Autowired
-    private TaxDataMapper taxDataMapper;
+    private AuditCallbackRetryMapper auditCallbackRetryMapper;
 
     @Override
     @DataScope(deptAlias = "i", userAlias = "i")
@@ -250,10 +243,7 @@ public class AuditServiceImpl implements IAuditService
         {
             return 0;
         }
-        if (!"PENDING".equals(existing.getStatus()))
-        {
-            throw new ServiceException("仅 PENDING 状态记录可审核");
-        }
+        checkAuditable(existing);
         Long current = ShiroUtils.getUserId();
         if (current.equals(existing.getApplicantId()))
         {
@@ -265,7 +255,14 @@ public class AuditServiceImpl implements IAuditService
         existing.setAuditTime(new Date());
         existing.setUpdateBy(ShiroUtils.getLoginName());
         existing.setUpdateTime(new Date());
-        int rows = auditMapper.updateAudit(existing);
+        // P11-1：DB 级 CAS——只有把记录从 PENDING 改走的第一个请求能命中 1 行；
+        // 并发下的后到者命中 0 行，必须立刻抛异常让整个事务回滚，
+        // 绝不能在 rows==0 之后继续写回主表 / 回流状态（否则就是重复写业务表）。
+        int rows = auditMapper.updateAuditStatusCas(existing);
+        if (rows == 0)
+        {
+            throw new ServiceException("该记录已被他人审核，请刷新后重试");
+        }
         // P4 核心：审核通过「之后」才把新值写回业务主表；在此之前主表始终保持不变。
         writeBackOnPass(existing);
         // P5 T4: 审核状态回流——业务表 auditStatus → APPROVED
@@ -286,10 +283,7 @@ public class AuditServiceImpl implements IAuditService
         {
             return 0;
         }
-        if (!"PENDING".equals(existing.getStatus()))
-        {
-            throw new ServiceException("仅 PENDING 状态记录可审核");
-        }
+        checkAuditable(existing);
         Long current = ShiroUtils.getUserId();
         if (current.equals(existing.getApplicantId()))
         {
@@ -302,10 +296,36 @@ public class AuditServiceImpl implements IAuditService
         existing.setAuditOpinion(opinion.trim());
         existing.setUpdateBy(ShiroUtils.getLoginName());
         existing.setUpdateTime(new Date());
-        int rows = auditMapper.updateAudit(existing);
+        // P11-1：同 pass()，驳回也必须走 CAS + rows==0 立即回滚
+        int rows = auditMapper.updateAuditStatusCas(existing);
+        if (rows == 0)
+        {
+            throw new ServiceException("该记录已被他人审核，请刷新后重试");
+        }
         // P5 T4: 审核状态回流——业务表 auditStatus → REJECTED
         callbackAuditStatus(existing.getBusinessType(), existing.getBusinessId(), "REJECTED");
         return rows;
+    }
+
+    /**
+     * P11-1：审核前置状态校验。
+     *
+     * <p>这里只是「快速失败 + 友好文案」，真正的并发互斥由 {@code updateAuditStatusCas}
+     * 的 WHERE status='PENDING' 在数据库层保证。已出结论（APPROVED/REJECTED）时
+     * 统一提示「已被他人审核」，与 CAS 命中 0 行的文案保持一致，前端无需区分两条路径。</p>
+     */
+    private void checkAuditable(AuditRecord record)
+    {
+        String status = record.getStatus();
+        if ("PENDING".equals(status))
+        {
+            return;
+        }
+        if ("APPROVED".equals(status) || "REJECTED".equals(status))
+        {
+            throw new ServiceException("该记录已被他人审核，请刷新后重试");
+        }
+        throw new ServiceException("仅 PENDING 状态记录可审核");
     }
 
     @Override
@@ -449,8 +469,11 @@ public class AuditServiceImpl implements IAuditService
 
     /**
      * P5 T4: 审核状态回流——按 businessType 联动更新业务表 auditStatus。
-     * pass → APPROVED；reject → REJECTED。
+     * pass → APPROVED；reject → REJECTED；submit → PENDING。
      * 仅处理已登记的业务类型，未知类型静默跳过（不阻断审核流程）。
+     *
+     * <p>P11-1：回流失败不再只写日志。失败时落一行 citms_audit_callback_retry，
+     * 由 AuditCallbackRetryTask 每分钟重试，避免业务表 audit_status 永久停在旧值。</p>
      */
     private void callbackAuditStatus(String businessType, Long businessId, String newStatus)
     {
@@ -458,35 +481,53 @@ public class AuditServiceImpl implements IAuditService
         {
             return;
         }
-        Map<String, Object> params = new HashMap<String, Object>();
-        params.put("id", businessId);
-        params.put("auditStatus", newStatus);
         try
         {
-            switch (businessType)
+            if (auditCallbackService.callback(businessType, businessId, newStatus))
             {
-                case "INVESTMENT":
-                    investProjectMapper.updateAuditStatusById(params);
-                    break;
-                case "CONSTRUCTION":
-                    constructionProjectMapper.updateAuditStatusById(params);
-                    break;
-                case "LAND":
-                    landTransferMapper.updateAuditStatusById(params);
-                    break;
-                case "TAX":
-                    taxDataMapper.updateAuditStatusById(params);
-                    break;
-                default:
-                    // 未登记的业务类型（如 NOTICE）无 audit_status 列，静默跳过
-                    break;
+                return;
             }
+            recordCallbackFailure(businessType, businessId, newStatus,
+                    "业务行未命中（rows=0），目标状态 " + newStatus + " 未送达");
         }
         catch (Exception e)
         {
-            // 状态回流失败不阻断审核主流程，仅记录日志
-            log.error("[P5-T4] callbackAuditStatus failed: type={}, id={}, status={}, err={}",
+            // 回流失败不阻断审核主流程，但必须落补偿表，交给定时任务重试
+            log.error("[P11-1] callbackAuditStatus failed: type={}, id={}, status={}, err={}",
                     businessType, businessId, newStatus, e.getMessage(), e);
+            recordCallbackFailure(businessType, businessId, newStatus, e.getMessage());
+        }
+    }
+
+    /**
+     * P11-1：把一次回流失败落到补偿表。
+     *
+     * <p>本方法在 {@code pass/reject/submit} 的事务内调用，因此补偿行与审核结论同事务：
+     * 若事务随后回滚（如写回主表失败），补偿行随之消失——这是正确的，因为
+     * 「审核没通过」本就不需要回流。落表自身失败只记日志，不影响主流程。</p>
+     */
+    private void recordCallbackFailure(String businessType, Long businessId, String newStatus, String error)
+    {
+        try
+        {
+            Date now = new Date();
+            AuditCallbackRetry retry = new AuditCallbackRetry();
+            retry.setBusinessType(businessType);
+            retry.setBusinessId(businessId);
+            retry.setTargetStatus(newStatus);
+            retry.setRetryCount(0);
+            retry.setStatus(AuditCallbackRetry.STATUS_WAITING);
+            retry.setLastError(error == null ? null : (error.length() > 500 ? error.substring(0, 500) : error));
+            retry.setCreateTime(now);
+            retry.setUpdateTime(now);
+            auditCallbackRetryMapper.insertOrResetRetry(retry);
+            log.warn("[P11-1] 已登记回流补偿: type={}, id={}, targetStatus={}", businessType, businessId, newStatus);
+        }
+        catch (Exception ex)
+        {
+            // 补偿表本身写不进去（如事务已被标记回滚）时只能留日志，不能掩盖原始业务结果
+            log.error("[P11-1] 登记回流补偿失败: type={}, id={}, targetStatus={}, err={}",
+                    businessType, businessId, newStatus, ex.getMessage(), ex);
         }
     }
 }

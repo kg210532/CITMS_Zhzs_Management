@@ -30,6 +30,17 @@ public interface AuditMapper
     /** 更新 */
     int updateAudit(AuditRecord auditRecord);
 
+    /**
+     * P11-1：审核结果的条件更新（DB 级 CAS）。
+     *
+     * <p>WHERE 额外带上 {@code status = 'PENDING'}，由数据库保证「只有第一个把
+     * 记录从 PENDING 改走的请求生效」。返回 0 表示该记录已被他人审核（或已非 PENDING），
+     * 调用方必须立即抛异常回滚，禁止继续写回主表 / 回流状态。</p>
+     *
+     * <p>不为此新增 version 列：status 本身就是 CAS 标记，零 DDL。</p>
+     */
+    int updateAuditStatusCas(AuditRecord auditRecord);
+
     /** 逻辑删除（仅未审批通过的记录可被删除，已通过的留痕） */
     int deleteAuditByIds(Long[] ids);
 

@@ -23,14 +23,19 @@
 
 ## 待补条目
 
-（空 = 无待补。以下格式由模型追加：）
+### [2026-10-28] 待补 · 目标章节：§二 高危陷阱（新增 3 条）
 
-```markdown
-### [YYYY-MM-DD] 待补 · 目标章节：§X 章节名
-> 来源：{子任务编号 / commit / 事故编号}
+> 来源：P11-1a（`feature/p11-1-audit-cas`）
 
-{可直接整段粘贴进 AGENTS.md 的内容}
-```
+15. **`mysql -B` 把 SQL NULL 打印成字符串 `NULL`** → e2e 里写 `not row["result"]` 会觉得「非空」，
+    导致「回滚验证」这类断言**假 FAIL**（实测 B3 一轮误判）。判空必须显式覆盖 `None / "" / "NULL"`。
+16. **多表 DELETE 必须带默认库**：`mysql -e "DELETE d FROM ry.t1 d JOIN ry.t2 r ..."` 即使表名都带库前缀
+    仍报 `ERROR 1046 No database selected` → 所有 `docker exec ... mysql` 调用统一加 `-D ry`。
+17. **e2e 用例会共用同一条业务行**（如 `citms_investment_project.id=1` 是 dept 2031 唯一的 COMPLETED 行，
+    P4 与 P10 及临时脚本都在用它）：前一个脚本崩溃留下 PENDING 审核记录 → 后续 P4 报
+    「该业务数据已有待审核记录」、P10 [10] 状态机断言链式 FAIL，**看起来像回归、其实是脏数据**。
+    → ① 新 e2e 脚本必须在结束时**还原业务行**（名称 + audit_status，用开场快照而非硬编码）；
+    ② 跑回归前先清 `citms_audit_record` 里本用例前缀的残留行。
 
 ---
 
