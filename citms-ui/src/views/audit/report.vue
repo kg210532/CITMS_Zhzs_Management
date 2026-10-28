@@ -95,8 +95,9 @@
           </el-col>
           <el-col :span="12">
             <el-form-item label="申请类型" prop="applyType">
+              <!-- P11-1b：表单只给 UPDATE；查询筛选（上方）仍用完整字典以兼容历史 ADD 单据 -->
               <el-select v-model="form.applyType" placeholder="请选择" style="width:100%">
-                <el-option v-for="d in citms_apply_type" :key="d.value" :label="d.label" :value="d.value" />
+                <el-option v-for="d in formApplyTypes" :key="d.value" :label="d.label" :value="d.value" />
               </el-select>
             </el-form-item>
           </el-col>
@@ -194,7 +195,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useDict } from '@/composables/useDict'
 import ChangeCompare from '@/components/ChangeCompare.vue'
@@ -207,6 +208,12 @@ import { getDictByType } from '@/api/dict'
 
 const { citms_business_type, citms_apply_type, citms_audit_status, citms_audit_result } =
   useDict('citms_business_type', 'citms_apply_type', 'citms_audit_status', 'citms_audit_result')
+
+// P11-1b 决策（docs/P11-1b_ADD入口处置_DECISION.md）：
+// ADD（新增）类申请审核通过后不会写回业务主表 —— 落表能力未实现（缺编号规则/必填字段口径），
+// 故「新增/编辑申请」表单只保留 UPDATE，服务端同步拒绝非 UPDATE（前端隐藏只是体验，真正拦在 Service）。
+// 注意：上方查询筛选仍用完整字典 citms_apply_type，否则历史 ADD 单据筛不出来。
+const formApplyTypes = computed(() => (citms_apply_type.value || []).filter((d) => d.value === 'UPDATE'))
 
 const loading = ref(false)
 const submitting = ref(false)

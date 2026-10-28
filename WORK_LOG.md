@@ -1739,3 +1739,53 @@ v1.0-P10-integration-demo-selfcheck  ← HEAD
 - 新增 SQL 只需跑 `sql/p11_01_audit_callback_retry.sql`（幂等 `CREATE TABLE IF NOT EXISTS`），**无 ALTER、禁跑 `p1_01`**。
 - 过程中两次「疑似回归」（P4 报「已有待审核记录」、P10 [10] 状态机 FAIL）经核查**均为本方脚本崩溃留下的 PENDING 残留导致**，清理后全绿；教训已写入 `docs/_AGENTS_pending.md`（3 条：`mysql -B` 的 NULL 打印、多表 DELETE 需 `-D ry`、e2e 必须还原共用业务行）。
 - 遗留：**P11-1b**（ADD 类审核通过后不落主表），另开会话处理。
+
+---
+
+## 2026-10-28 · P11-1b ADD 入口处置（B 方案：禁用 + 文档写明）
+
+> 依据：`docs/P11_代码评审报告.md` §2 P1-2。裁决：陈（在「实现落表」与「禁用入口」中选后者）。
+> 分支：`feature/p11-1b-add-guard`（基于 `feature/p11-1-audit-cas`，两者都改 `AuditServiceImpl`，须按序合并）。
+> 决策全文：`docs/P11-1b_ADD入口处置_DECISION.md`。
+
+### 一、为什么不实现落表（侦察结论，全部实测）
+
+| 事实 | 数据 |
+|---|---|
+| ADD 存量单据 | 5 条（P1 种子 `AUD20260001/2/5/7/8`），全 `PENDING`，`proposed_data IS NULL`，`business_id` 却指向**已存在**行（16/17/23）→ 形态自相矛盾 |
+| APPROVED 的 ADD | **0 条** → 该路径从未跑通，无存量迁移负担 |
+| 必填无默认列 | 投资 11 / 建设 8 / 土地 11 / 税务 9；而审核字段白名单只登记 10/7/9/8 → 投资缺 `project_address`/`finance_person`/`finance_phone`/`general_contractor_person`/`general_contractor_progress`，建设缺 `project_address` |
+| 编号生成 | 仅 `project_code` 有 `selectMaxProjectCodeByPrefix` 可复用；`plot_number`/`tax_id` 无规则 |
+| 后端校验现状 | `insertAudit` **完全不触碰 applyType** → 表单绑定值直达 INSERT，**零校验**；`setApplyType` 全仓仅 1 处定义 + 1 处调用（edit 路径，可任意改类型） |
+
+→ 落表要先定 4 个产品口径（编号规则 / 必填字段清单 / 归属部门 / 历史单处置），实测工作量 ≥1–1.5d，超出 P11-1 包额定的 0.5–1d，且属功能增量 → 另立包。
+
+### 二、改动
+
+| # | 位置 | 改动 |
+|---|---|---|
+| 1 | `AuditServiceImpl.insertAudit()` | `checkApplyTypeOpen()`：非空且非 UPDATE → 「新增（ADD）类申请暂未开放」 |
+| 2 | `AuditServiceImpl.updateAudit()` | 同守卫（防「建 UPDATE 再改 ADD」绕过） |
+| 3 | `AuditServiceImpl.pass()` | `checkApplyTypePassable()`：`applyType != UPDATE`（含空值）→ 「暂不支持通过；如需处理请驳回」 |
+| 4 | `AuditServiceImpl.writeBackOnPass()` | early return 降级为**防御兜底** + `log.warn`；改掉过期注释「留待 P10」 |
+| 5 | `audit/report.vue` | 新增/编辑表单下拉改 `formApplyTypes`（只留 UPDATE）；**查询筛选保留完整字典**，否则历史 ADD 单筛不出来 |
+| 6 | `e2e_p11_1b_add_guard.py` | 新增，7 项断言 |
+| 7 | `e2e_audit_test.py`、`e2e_idor_test.py` | 申请类型 `ADD`/`SELF` → `UPDATE`（这些用例验证权限/归属/职责分离，与申请类型无关） |
+
+数据零改动：5 条历史 ADD 保留 `PENDING`，**可驳回、不可通过**（通过被守卫拦，避免「APPROVED 但主表无数据」的静默错乱）。
+
+### 三、验收
+
+| 项 | 结果 |
+|---|---|
+| `e2e_p11_1b_add_guard.py` | **8/8 PASS**（A1 addAndSubmit(ADD) 拒 / A2 add(ADD) 拒 / A3 edit 改 ADD 拒 / A4 历史 ADD pass 拒 / A5 拒后状态未变 / A6 `list?applyType=ADD` 仍筛出 5 条 / A7 UPDATE 全链路成功） |
+| `e2e_p4_audit_test.py` | 16/16 PASS |
+| `e2e_p11_1_cas.py` | 13/13 PASS |
+| `e2e_p10_selfcheck.py` | 18 PASS + 1 SKIP + 0 FAIL |
+| `e2e_audit_test.py` | PASS |
+| `e2e_idor_test.py` | FAIL（2 项）—— **基线对照确认与本次无关**：stash 掉全部 1b 改动、重新编译后跑同一脚本，得到**完全相同的** 2 FAIL + 1 SKIP（`GET land` 对 reporter1 未拦、`GET notice` 误拦 admin_citms） |
+
+### 四、遗留
+
+- `e2e_idor_test.py` 的 2 个既有 FAIL 属**数据权限类缺陷**，与 P11 无关，建议单列一条（候选归入 P11-2/P11-3 一并复核，或直接查 `land`/`notice` 的 `@DataScope` 别名）。
+- ADD 落表若要重启，需先补齐 §六 的 6 项口径（见 DECISION 文档）。

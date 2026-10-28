@@ -40,6 +40,12 @@ public class AuditServiceImpl implements IAuditService
 {
     private static final Logger log = LoggerFactory.getLogger(AuditServiceImpl.class);
 
+    /**
+     * P11-1b：当前唯一支持的申请类型。ADD（新增）类落表能力未实现，
+     * 入口与通过环节一律拒绝，决策与口径见 docs/P11-1b_ADD入口处置_DECISION.md。
+     */
+    private static final String APPLY_TYPE_UPDATE = "UPDATE";
+
     @Autowired
     private AuditMapper auditMapper;
 
@@ -79,6 +85,8 @@ public class AuditServiceImpl implements IAuditService
     @Override
     public int insertAudit(AuditRecord auditRecord)
     {
+        // P11-1b：新增入口只接受 UPDATE 类申请（拦截放在 Service，前端隐藏挡不住直接调接口）
+        checkApplyTypeOpen(auditRecord.getApplyType());
         String loginName = ShiroUtils.getLoginName();
         Date now = new Date();
         auditRecord.setCreateBy(loginName);
@@ -159,6 +167,8 @@ public class AuditServiceImpl implements IAuditService
         }
         if (StringUtils.isNotEmpty(auditRecord.getApplyType()))
         {
+            // P11-1b：编辑也不允许把单据改成 UPDATE 之外的类型（否则可绕过新增拦截制造 ADD 单）
+            checkApplyTypeOpen(auditRecord.getApplyType());
             existing.setApplyType(auditRecord.getApplyType());
         }
         existing.setUpdateBy(ShiroUtils.getLoginName());
@@ -244,6 +254,8 @@ public class AuditServiceImpl implements IAuditService
             return 0;
         }
         checkAuditable(existing);
+        // P11-1b：非 UPDATE 类（历史 ADD）通过后不会写回业务主表，故一律不允许通过
+        checkApplyTypePassable(existing);
         Long current = ShiroUtils.getUserId();
         if (current.equals(existing.getApplicantId()))
         {
@@ -328,6 +340,43 @@ public class AuditServiceImpl implements IAuditService
         throw new ServiceException("仅 PENDING 状态记录可审核");
     }
 
+    /**
+     * P11-1b：新增/编辑申请时的申请类型守卫。
+     *
+     * <p>当前唯一支持的申请类型是 {@code UPDATE}（变更）。ADD（新增）类在审核通过后
+     * 不会写回业务主表 —— 落表能力依赖编号生成规则与必填字段口径，尚未实现，
+     * 因此**入口直接拒绝**，避免产生「通过后主表无数据」的空洞单据。</p>
+     *
+     * <p>空值放行：历史调用方（含部分 e2e）未传 applyType 时保持原行为，
+     * 这类记录在通过环节由 {@link #checkApplyTypePassable} 兜住。</p>
+     *
+     * @see #checkApplyTypePassable(AuditRecord)
+     */
+    private void checkApplyTypeOpen(String applyType)
+    {
+        if (StringUtils.isNotEmpty(applyType) && !APPLY_TYPE_UPDATE.equals(applyType))
+        {
+            throw new ServiceException("当前版本仅支持变更（UPDATE）类审核申请，新增（ADD）类申请暂未开放");
+        }
+    }
+
+    /**
+     * P11-1b：审核通过前的申请类型守卫。
+     *
+     * <p>与新增拦截的区别：这里**连空值也拦**。因为 {@code writeBackOnPass} 只在
+     * applyType=UPDATE 时写回主表，其余情况会静默 return —— 若放行，就会出现
+     * 「审核记录 APPROVED、业务主表毫无变化」的静默错乱（历史 ADD 种子数据正是这种形态）。</p>
+     *
+     * <p>驳回不受此限：拒绝一张无法落表的单据是合法操作。</p>
+     */
+    private void checkApplyTypePassable(AuditRecord record)
+    {
+        if (!APPLY_TYPE_UPDATE.equals(record.getApplyType()))
+        {
+            throw new ServiceException("该申请为新增（ADD）类，审核通过不会写回业务主表，暂不支持通过；如需处理请驳回");
+        }
+    }
+
     @Override
     public List<AuditFieldMeta> getAuditFields(String businessType)
     {
@@ -365,7 +414,7 @@ public class AuditServiceImpl implements IAuditService
         {
             oldValues = parseProposedData(record.getOriginalData());
         }
-        else if ("UPDATE".equals(record.getApplyType()))
+        else if (APPLY_TYPE_UPDATE.equals(record.getApplyType()))
         {
             oldValues = auditFieldRegistry.currentValues(record.getBusinessType(), record.getBusinessId());
         }
@@ -414,13 +463,17 @@ public class AuditServiceImpl implements IAuditService
     /**
      * 审核通过后的主表写回（P4 验收要点：通过前主表不变、通过后才变）。
      *
-     * <p>仅处理 UPDATE 类：ADD 类业务主表行尚不存在，自动建行需生成业务编号等
-     * 模块特有逻辑，超出 P4 最小闭环，留待 P10；ADD 的变更明细仍会记录（旧值为空）。</p>
+     * <p>仅处理 UPDATE 类。ADD 类落表需生成业务编号等模块特有逻辑，**P11-1b 已决策暂不实现**
+     * （见 docs/P11-1b_ADD入口处置_DECISION.md）：新增入口由 {@code checkApplyTypeOpen} 拒绝，
+     * 历史 ADD 单据由 {@code checkApplyTypePassable} 拦住不予通过。
+     * 故本方法的 early return 只是**防御性兜底**（原注释「留待 P10」是过期承诺，P10 并未实现）。</p>
      */
     private void writeBackOnPass(AuditRecord record)
     {
-        if (!"UPDATE".equals(record.getApplyType()))
+        if (!APPLY_TYPE_UPDATE.equals(record.getApplyType()))
         {
+            log.warn("[P11-1b] 非 UPDATE 类记录进入写回环节，已跳过: id={}, applyType={}",
+                    record.getId(), record.getApplyType());
             return;
         }
         if (record.getBusinessId() == null || StringUtils.isEmpty(record.getBusinessType()))

@@ -135,7 +135,7 @@ def test_audit_self(att_auditor):
             "businessId": "99999",
             "businessType": "LAND",
             "applyReason": "E2E self-audit test",
-            "applyType": "SELF"
+            "applyType": "UPDATE"
         })
         add_ok = isinstance(body, dict) and body.get("code") in SUCCESS_CODES
         if not add_ok:
@@ -171,7 +171,7 @@ def test_audit_edit_idor(att, ctrl):
             "businessId": "99997",
             "businessType": "LAND",
             "applyReason": "E2E audit-edit guard test",
-            "applyType": "SELF"
+            "applyType": "UPDATE"
         })
         add_ok = isinstance(body, dict) and body.get("code") in SUCCESS_CODES
         if not add_ok:

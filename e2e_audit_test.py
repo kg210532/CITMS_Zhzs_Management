@@ -138,7 +138,9 @@ MARK_B = "E2E_AUDIT_AUTOTEST_B_%d" % os.getpid()
 
 print("\n[2] reporter1 新增(A)并提交")
 payload_a = {
-    "businessType": "TAX", "applyType": "ADD", "businessId": "990001",
+    # P11-1b：ADD 入口已禁用（服务端拒绝非 UPDATE），本用例改用 UPDATE 以继续验证
+    # 「自动填归属 / 数据权限隔离 / 职责分离」这些与申请类型无关的机制
+    "businessType": "TAX", "applyType": "UPDATE", "businessId": "990001",
     "applyReason": MARK_A, "changeDetail": "E2E变更明细：将某纳税人税率由13%调整为9%"
 }
 st, code, msg = add(openers["reporter1"], payload_a)
@@ -172,7 +174,7 @@ for u in roles:
     print(f"  {u:12s} 初始={initial[u]} -> 新增后={after[u]} (Δ={d}, 期望={exp}) -> {'OK' if ok else '⚠️ 不符'}")
 
 print("\n[4] 负向：viewer1（只读角色）尝试新增，应被拒绝")
-st, code, msg = add(openers["viewer1"], {"businessType":"TAX","applyType":"ADD","businessId":"990099","applyReason":"越权新增_应失败"})
+st, code, msg = add(openers["viewer1"], {"businessType":"TAX","applyType":"UPDATE","businessId":"990099","applyReason":"越权新增_应失败"})
 refused = (code != 0) or (st in (403, 302))
 print(f"  viewer1 新增 HTTP={st} code={code} msg={msg} -> {'已拒绝(符合预期)' if refused else '⚠️ 未拒绝(异常!)'}")
 

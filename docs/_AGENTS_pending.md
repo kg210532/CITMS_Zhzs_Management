@@ -23,6 +23,21 @@
 
 ## 待补条目
 
+### [2026-10-28] 待补 · 目标章节：§二 高危陷阱（新增 2 条，接 P11-1a 的 15–17 号）
+
+> 来源：P11-1b（`feature/p11-1b-add-guard`）
+
+18. **禁用某个入口时，必须扫全体 `e2e_*.py` 里该取值/该路径的用例**：ADD 入口一禁用，
+    `e2e_audit_test.py` 的 `applyType:"ADD"`、`e2e_idor_test.py` 的 `"SELF"` 立刻连锁失效
+    （前者会让数据权限 delta 断言归零）。→ 改契约前先 `grep` 用例里的取值，
+    并把用例改成等价但在新契约下合法的取值（此处 `ADD`/`SELF` → `UPDATE`），
+    而不是把用例删掉或让它 SKIP —— 否则静默丢覆盖。
+19. **`e2e_idor_test.py` 有 2 个「既有 FAIL」，别每次都当新回归查**：`GET /citms/land/{id}`
+    对 reporter1 **未拦截**、`GET /citms/notice/{id}` 对 admin_citms **误拦**（`RESULT: FAIL`）。
+    2026-10-28 基线对照（stash 掉改动重编译）得到完全相同的 2 FAIL + 1 SKIP。
+    → 判定「是否新回归」的标准动作：**stash → 重编译 → 跑同一脚本 → 比对**，
+    别靠推理。这两项属数据权限缺陷，待单独立项。
+
 ### [2026-10-28] 待补 · 目标章节：§二 高危陷阱（新增 3 条）
 
 > 来源：P11-1a（`feature/p11-1-audit-cas`）
