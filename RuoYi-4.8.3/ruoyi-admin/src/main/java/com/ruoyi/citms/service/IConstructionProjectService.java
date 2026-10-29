@@ -15,6 +15,9 @@ public interface IConstructionProjectService
     /** 列表查询（方法上加 @DataScope 以注入数据权限过滤） */
     public List<ConstructionProject> selectConstructionProjectList(ConstructionProject constructionProject);
 
+    /** 导出专用查询（P11-2/P1-3）：只取「上限+1」行，调用方须用 ExportLimits.overLimit 判定 */
+    public List<ConstructionProject> selectConstructionProjectListForExport(ConstructionProject constructionProject);
+
     public int insertConstructionProject(ConstructionProject constructionProject);
 
     public int updateConstructionProject(ConstructionProject constructionProject);

@@ -13,6 +13,9 @@ public interface ITaxDataService
     /** 分页列表（带数据权限） */
     public List<TaxData> selectTaxDataList(TaxData taxData);
 
+    /** 导出专用查询（P11-2/P1-3）：只取「上限+1」行，调用方须用 ExportLimits.overLimit 判定 */
+    public List<TaxData> selectTaxDataListForExport(TaxData taxData);
+
     /** 按主键查询（带部门级数据权限，供 IDOR 越权守卫） */
     public TaxData selectTaxDataById(TaxData taxData);
 

@@ -41,7 +41,7 @@ export function withdrawNotice(id) {
 
 // 导出（返回 blob）
 export function exportNotice(query) {
-  return request({ url: BASE + '/export', method: 'post', data: query, responseType: 'blob' })
+  return request({ url: BASE + '/export', method: 'post', data: query, responseType: 'blob', timeout: 120000 })
 }
 
 // ==================== 公告类型管理（字典 citms_notice_type） ====================

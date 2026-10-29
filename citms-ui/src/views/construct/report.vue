@@ -241,6 +241,7 @@ import { listConstruct, getConstruct, addConstruct, editConstruct, removeConstru
 import { listInvest } from '@/api/invest'
 import { addAndSubmitAudit, getChangeDetails, getAuditFields, listAudit } from '@/api/audit'
 import ChangeCompare from '@/components/ChangeCompare.vue'
+import { saveBlobOrNotify } from '@/utils/download'
 
 const { citms_input_unit, citms_con_status, citms_audit_status } = useDict(
   'citms_input_unit', 'citms_con_status', 'citms_audit_status'
@@ -462,24 +463,9 @@ function handleDelete(row) {
     .catch(() => {})
 }
 
+// P11-2/P1-3：超限时后端返回 JSON，需转为提示而不是下载坏文件（见 utils/download.js）
 function handleExport() {
-  exportConstruct(queryParams).then((resp) => {
-    const blob = resp.data
-    const cd = resp.headers && resp.headers['content-disposition']
-    let filename = '建设项目.xlsx'
-    if (cd) {
-      const m = cd.match(/filename\*?=(?:UTF-8'')?([^;]+)/i)
-      if (m) filename = decodeURIComponent(m[1].trim())
-    }
-    const url = window.URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = filename
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
-    window.URL.revokeObjectURL(url)
-  })
+  exportConstruct(queryParams).then((resp) => saveBlobOrNotify(resp, '建设项目.xlsx'))
 }
 
 function handleTemplate() {

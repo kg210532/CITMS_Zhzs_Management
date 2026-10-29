@@ -47,7 +47,7 @@ export function rejectAudit(id, opinion) {
 
 // 导出
 export function exportAudit(params) {
-  return request({ url: '/citms/audit/export', method: 'post', data: params, responseType: 'blob' })
+  return request({ url: '/citms/audit/export', method: 'post', data: params, responseType: 'blob', timeout: 120000 })
 }
 
 // 取某业务类型可参与审核比对的字段清单（用于动态渲染「填写新值」表单）

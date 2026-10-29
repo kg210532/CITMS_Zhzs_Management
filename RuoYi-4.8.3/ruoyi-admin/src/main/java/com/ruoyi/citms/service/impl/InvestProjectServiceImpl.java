@@ -22,11 +22,13 @@ import com.ruoyi.common.utils.ShiroUtils;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.StringUtils;
 import com.alibaba.fastjson.JSON;
+import com.github.pagehelper.PageHelper;
 import com.ruoyi.citms.domain.InvestProject;
 import com.ruoyi.citms.mapper.InvestProjectMapper;
 import com.ruoyi.citms.service.IAttachmentService;
 import com.ruoyi.citms.service.IInvestProjectService;
 import com.ruoyi.citms.service.IRecycleService;
+import com.ruoyi.citms.util.ExportLimits;
 
 /**
  * 招商引资项目 业务实现
@@ -52,6 +54,28 @@ public class InvestProjectServiceImpl implements IInvestProjectService
     public List<InvestProject> selectInvestmentProjectList(InvestProject investProject)
     {
         return investProjectMapper.selectInvestmentProjectList(investProject);
+    }
+
+    /**
+     * P11-2 / 评审 P1-3：导出专用查询——只取「上限 + 1」行。
+     *
+     * <p>{@code count=false} 避免为导出多付一次 count(*) 全表扫（导出不需要总数）；
+     * {@code clearPage()} 必须放在 finally，否则 PageHelper 的 ThreadLocal 分页参数
+     * 会污染同线程后续查询。</p>
+     */
+    @Override
+    @DataScope(deptAlias = "i", userAlias = "i")
+    public List<InvestProject> selectInvestmentProjectListForExport(InvestProject investProject)
+    {
+        PageHelper.startPage(1, ExportLimits.MAX_ROWS + 1, false);
+        try
+        {
+            return investProjectMapper.selectInvestmentProjectList(investProject);
+        }
+        finally
+        {
+            PageHelper.clearPage();
+        }
     }
 
     @Override

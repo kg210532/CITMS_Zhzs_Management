@@ -20,6 +20,8 @@ import com.ruoyi.citms.domain.AuditChangeDetail;
 import com.ruoyi.citms.domain.AuditFieldMeta;
 import com.ruoyi.citms.domain.AuditRecord;
 import com.ruoyi.citms.service.IAuditService;
+import com.ruoyi.common.exception.ServiceException;
+import com.ruoyi.citms.util.ExportLimits;
 
 /**
  * 审核记录 控制器（CITMS 业务模块，RESTful JSON，供 citms-ui 调用）
@@ -145,7 +147,12 @@ public class AuditController extends BaseController
     @PostMapping("/export")
     public void export(HttpServletResponse response, AuditRecord auditRecord)
     {
-        List<AuditRecord> list = auditService.selectAuditList(auditRecord);
+        List<AuditRecord> list = auditService.selectAuditListForExport(auditRecord);
+        // P11-2 / 评审 P1-3：导出上限护栏（判定必须早于 util.exportExcel，见 ExportLimits 类注释）
+        if (ExportLimits.overLimit(list))
+        {
+            throw new ServiceException(ExportLimits.overLimitMessage(list.size()));
+        }
         ExcelUtil<AuditRecord> util = new ExcelUtil<AuditRecord>(AuditRecord.class);
         util.exportExcel(response, list, "审核记录");
     }

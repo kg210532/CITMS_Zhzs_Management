@@ -16,7 +16,7 @@ export function getLand(id) { return request({ url: BASE + '/land/' + id, method
 
 // 导出（返回 blob，调用方自行下载）
 function exportBiz(bizType, query) {
-  return request({ url: BASE + '/' + bizType + '/export', method: 'post', data: query, responseType: 'blob' })
+  return request({ url: BASE + '/' + bizType + '/export', method: 'post', data: query, responseType: 'blob', timeout: 120000 })
 }
 
 // 招商数据中心导出

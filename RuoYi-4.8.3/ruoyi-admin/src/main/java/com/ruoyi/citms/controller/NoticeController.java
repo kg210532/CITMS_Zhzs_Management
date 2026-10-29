@@ -20,6 +20,8 @@ import com.ruoyi.common.utils.poi.ExcelUtil;
 import com.ruoyi.common.core.domain.entity.SysDictData;
 import com.ruoyi.citms.domain.Notice;
 import com.ruoyi.citms.service.INoticeService;
+import com.ruoyi.common.exception.ServiceException;
+import com.ruoyi.citms.util.ExportLimits;
 
 /**
  * 通知公告 控制器（CITMS 业务模块，RESTful JSON，供 citms-ui 调用）
@@ -105,7 +107,12 @@ public class NoticeController extends BaseController
     @PostMapping("/export")
     public void export(HttpServletResponse response, Notice notice)
     {
-        List<Notice> list = noticeService.selectNoticeList(notice);
+        List<Notice> list = noticeService.selectNoticeListForExport(notice);
+        // P11-2 / 评审 P1-3：导出上限护栏（判定必须早于 util.exportExcel，见 ExportLimits 类注释）
+        if (ExportLimits.overLimit(list))
+        {
+            throw new ServiceException(ExportLimits.overLimitMessage(list.size()));
+        }
         ExcelUtil<Notice> util = new ExcelUtil<Notice>(Notice.class);
         util.exportExcel(response, list, "通知公告");
     }

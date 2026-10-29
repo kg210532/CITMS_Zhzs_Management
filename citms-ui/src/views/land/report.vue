@@ -200,6 +200,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useDict } from '@/composables/useDict'
 import { listLand, getLand, addLand, editLand, removeLand, exportLand, importTemplate, importLand, downloadImportErrorReport } from '@/api/land'
+import { saveBlobOrNotify } from '@/utils/download'
 
 const { citms_land_nature, citms_supply_method, citms_land_transfer_status, citms_payment_status, citms_audit_status } = useDict(
   'citms_land_nature', 'citms_supply_method', 'citms_land_transfer_status', 'citms_payment_status', 'citms_audit_status'
@@ -291,24 +292,9 @@ function handleDelete(row) {
     .catch(() => {})
 }
 
+// P11-2/P1-3：超限时后端返回 JSON，需转为提示而不是下载坏文件（见 utils/download.js）
 function handleExport() {
-  exportLand(queryParams).then((resp) => {
-    const blob = resp.data
-    const cd = resp.headers && resp.headers['content-disposition']
-    let filename = '土地出让.xlsx'
-    if (cd) {
-      const m = cd.match(/filename\*?=(?:UTF-8'')?([^;]+)/i)
-      if (m) filename = decodeURIComponent(m[1].trim())
-    }
-    const url = window.URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = filename
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
-    window.URL.revokeObjectURL(url)
-  })
+  exportLand(queryParams).then((resp) => saveBlobOrNotify(resp, '土地出让.xlsx'))
 }
 
 function handleTemplate() {

@@ -25,6 +25,8 @@ import com.ruoyi.common.utils.ShiroUtils;
 import com.ruoyi.common.utils.poi.ExcelUtil;
 import com.ruoyi.citms.domain.LandTransfer;
 import com.ruoyi.citms.service.ILandTransferService;
+import com.ruoyi.common.exception.ServiceException;
+import com.ruoyi.citms.util.ExportLimits;
 
 /**
  * 土地出让 控制器（CITMS 业务模块，RESTful JSON，供 citms-ui 调用）
@@ -100,7 +102,14 @@ public class LandTransferController extends BaseController
     @PostMapping("/export")
     public void export(HttpServletResponse response, LandTransfer landTransfer)
     {
-        List<LandTransfer> list = landTransferService.selectLandTransferList(landTransfer);
+        // P11-2 / 评审 P1-3：导出上限护栏。
+        // ★ 判定必须早于 util.exportExcel(...)：该方法内部 wb.write(response.getOutputStream())
+        //   即提交响应，且其 catch 只 log 不抛，之后抛异常前端只会拿到 0 字节/半截 xlsx。
+        List<LandTransfer> list = landTransferService.selectLandTransferListForExport(landTransfer);
+        if (ExportLimits.overLimit(list))
+        {
+            throw new ServiceException(ExportLimits.overLimitMessage(list.size()));
+        }
         ExcelUtil<LandTransfer> util = new ExcelUtil<LandTransfer>(LandTransfer.class);
         util.exportExcel(response, list, "土地出让");
     }

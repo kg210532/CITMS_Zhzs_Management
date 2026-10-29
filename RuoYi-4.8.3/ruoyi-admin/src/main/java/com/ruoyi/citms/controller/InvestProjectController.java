@@ -19,9 +19,11 @@ import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.core.page.TableDataInfo;
 import com.ruoyi.common.core.text.Convert;
 import com.ruoyi.common.enums.BusinessType;
+import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.ShiroUtils;
 import com.ruoyi.common.utils.poi.ExcelUtil;
 import com.ruoyi.citms.domain.InvestProject;
+import com.ruoyi.citms.util.ExportLimits;
 import com.ruoyi.citms.service.IInvestProjectService;
 
 /**
@@ -98,7 +100,14 @@ public class InvestProjectController extends BaseController
     @PostMapping("/export")
     public void export(HttpServletResponse response, InvestProject investProject)
     {
-        List<InvestProject> list = investProjectService.selectInvestmentProjectList(investProject);
+        // P11-2 / 评审 P1-3：导出上限护栏。
+        // ★ 判定必须早于 util.exportExcel(...)：该方法内部 wb.write(response.getOutputStream())
+        //   即提交响应，且其 catch 只 log 不抛，之后抛异常前端只会拿到 0 字节/半截 xlsx。
+        List<InvestProject> list = investProjectService.selectInvestmentProjectListForExport(investProject);
+        if (ExportLimits.overLimit(list))
+        {
+            throw new ServiceException(ExportLimits.overLimitMessage(list.size()));
+        }
         ExcelUtil<InvestProject> util = new ExcelUtil<InvestProject>(InvestProject.class);
         util.exportExcel(response, list, "招商引资项目");
     }

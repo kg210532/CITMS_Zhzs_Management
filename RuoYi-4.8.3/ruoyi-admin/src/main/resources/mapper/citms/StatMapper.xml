@@ -92,7 +92,8 @@
         <where>
             i.is_deleted = 0
             <if test="year != null">
-                AND YEAR(i.sign_time) = #{year}
+                AND i.sign_time &gt;= CONCAT(#{year}, '-01-01')
+                AND i.sign_time &lt;  CONCAT(#{year} + 1, '-01-01')
             </if>
             <if test="enterpriseType != null and enterpriseType != ''">
                 AND e.enterprise_type = #{enterpriseType}
@@ -120,7 +121,8 @@
             <where>
                 i.is_deleted = 0
                 <if test="year != null">
-                    AND YEAR(i.sign_time) = #{year}
+                    AND i.sign_time &gt;= CONCAT(#{year}, '-01-01')
+                    AND i.sign_time &lt;  CONCAT(#{year} + 1, '-01-01')
                 </if>
                 <if test="enterpriseType != null and enterpriseType != ''">
                     AND i.company_name IN (SELECT e.enterprise_name FROM citms_enterprise e WHERE e.enterprise_type = #{enterpriseType})
@@ -167,7 +169,8 @@
         <where>
             c.is_deleted = 0
             <if test="year != null">
-                AND YEAR(c.report_time) = #{year}
+                AND c.report_time &gt;= CONCAT(#{year}, '-01-01')
+                AND c.report_time &lt;  CONCAT(#{year} + 1, '-01-01')
             </if>
             <if test="enterpriseType != null and enterpriseType != ''">
                 AND e.enterprise_type = #{enterpriseType}
@@ -190,7 +193,8 @@
         <where>
             c.is_deleted = 0
             <if test="year != null">
-                AND YEAR(c.report_time) = #{year}
+                AND c.report_time &gt;= CONCAT(#{year}, '-01-01')
+                AND c.report_time &lt;  CONCAT(#{year} + 1, '-01-01')
             </if>
         </where>
         ${params.dataScope}
@@ -204,7 +208,8 @@
         <where>
             c.is_deleted = 0
             <if test="year != null">
-                AND YEAR(c.report_time) = #{year}
+                AND c.report_time &gt;= CONCAT(#{year}, '-01-01')
+                AND c.report_time &lt;  CONCAT(#{year} + 1, '-01-01')
             </if>
         </where>
         ${params.dataScope}
@@ -220,7 +225,8 @@
         <where>
             c.is_deleted = 0
             <if test="year != null">
-                AND YEAR(c.report_time) = #{year}
+                AND c.report_time &gt;= CONCAT(#{year}, '-01-01')
+                AND c.report_time &lt;  CONCAT(#{year} + 1, '-01-01')
             </if>
             <if test="enterpriseType != null and enterpriseType != ''">
                 AND i.company_name IN (SELECT e.enterprise_name FROM citms_enterprise e WHERE e.enterprise_type = #{enterpriseType})
@@ -245,7 +251,8 @@
         <where>
             l.is_deleted = 0
             <if test="year != null">
-                AND YEAR(l.report_time) = #{year}
+                AND l.report_time &gt;= CONCAT(#{year}, '-01-01')
+                AND l.report_time &lt;  CONCAT(#{year} + 1, '-01-01')
             </if>
             <if test="enterpriseType != null and enterpriseType != ''">
                 AND e.enterprise_type = #{enterpriseType}
@@ -271,7 +278,8 @@
             <where>
                 l.is_deleted = 0
                 <if test="year != null">
-                    AND YEAR(l.report_time) = #{year}
+                    AND l.report_time &gt;= CONCAT(#{year}, '-01-01')
+                    AND l.report_time &lt;  CONCAT(#{year} + 1, '-01-01')
                 </if>
                 <if test="enterpriseType != null and enterpriseType != ''">
                     AND l.transferee IN (SELECT e.enterprise_name FROM citms_enterprise e WHERE e.enterprise_type = #{enterpriseType})
@@ -291,7 +299,8 @@
         <where>
             l.is_deleted = 0
             <if test="year != null">
-                AND YEAR(l.report_time) = #{year}
+                AND l.report_time &gt;= CONCAT(#{year}, '-01-01')
+                AND l.report_time &lt;  CONCAT(#{year} + 1, '-01-01')
             </if>
         </where>
         ${params.dataScope}
@@ -305,7 +314,8 @@
         <where>
             l.is_deleted = 0
             <if test="year != null">
-                AND YEAR(l.report_time) = #{year}
+                AND l.report_time &gt;= CONCAT(#{year}, '-01-01')
+                AND l.report_time &lt;  CONCAT(#{year} + 1, '-01-01')
             </if>
         </where>
         ${params.dataScope}

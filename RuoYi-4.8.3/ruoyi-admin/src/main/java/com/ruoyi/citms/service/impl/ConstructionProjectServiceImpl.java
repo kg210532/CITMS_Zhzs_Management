@@ -16,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import com.ruoyi.common.annotation.DataScope;
+import com.github.pagehelper.PageHelper;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.common.core.text.Convert;
@@ -28,6 +29,7 @@ import com.ruoyi.citms.mapper.ConstructionProjectMapper;
 import com.ruoyi.citms.service.IConstructionProjectService;
 import com.ruoyi.citms.service.IInvestProjectService;
 import com.ruoyi.citms.service.IRecycleService;
+import com.ruoyi.citms.util.ExportLimits;
 
 /**
  * 建设项目 业务实现
@@ -53,6 +55,27 @@ public class ConstructionProjectServiceImpl implements IConstructionProjectServi
     public List<ConstructionProject> selectConstructionProjectList(ConstructionProject constructionProject)
     {
         return constructionProjectMapper.selectConstructionProjectList(constructionProject);
+    }
+
+    /**
+     * P11-2 / 评审 P1-3：导出专用查询——只取「上限 + 1」行。
+     *
+     * <p>{@code count=false} 避免为导出多付一次 count(*) 全表扫；{@code clearPage()} 必须放在
+     * finally，否则 PageHelper 的 ThreadLocal 分页参数会污染同线程后续查询。</p>
+     */
+    @Override
+    @DataScope(deptAlias = "i", userAlias = "i")
+    public List<ConstructionProject> selectConstructionProjectListForExport(ConstructionProject constructionProject)
+    {
+        PageHelper.startPage(1, ExportLimits.MAX_ROWS + 1, false);
+        try
+        {
+            return constructionProjectMapper.selectConstructionProjectList(constructionProject);
+        }
+        finally
+        {
+            PageHelper.clearPage();
+        }
     }
 
     @Override

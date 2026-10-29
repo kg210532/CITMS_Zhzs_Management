@@ -31,7 +31,7 @@ export function removeConstruct(ids) {
 
 // 导出（返回 blob，调用方自行下载）
 export function exportConstruct(query) {
-  return request({ url: BASE + '/export', method: 'post', data: query, responseType: 'blob' })
+  return request({ url: BASE + '/export', method: 'post', data: query, responseType: 'blob', timeout: 120000 })
 }
 
 // 下载导入模板（返回 blob）

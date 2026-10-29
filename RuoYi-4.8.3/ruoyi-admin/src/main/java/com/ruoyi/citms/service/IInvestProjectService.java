@@ -15,6 +15,12 @@ public interface IInvestProjectService
     /** 列表查询（方法上加 @DataScope 以注入数据权限过滤） */
     public List<InvestProject> selectInvestmentProjectList(InvestProject investProject);
 
+    /**
+     * 导出专用列表查询（P11-2 / 评审 P1-3）：只取「上限 + 1」行，保证内存有界
+     * 且能区分「恰好等于上限」与「超限」。调用方须用 ExportLimits.overLimit 判定。
+     */
+    public List<InvestProject> selectInvestmentProjectListForExport(InvestProject investProject);
+
     public int insertInvestmentProject(InvestProject investProject);
 
     public int updateInvestmentProject(InvestProject investProject);

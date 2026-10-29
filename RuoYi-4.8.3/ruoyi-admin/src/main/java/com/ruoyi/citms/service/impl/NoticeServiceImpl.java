@@ -25,6 +25,8 @@ import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.system.mapper.SysDictDataMapper;
 import com.ruoyi.system.service.ISysDictDataService;
 import com.ruoyi.system.service.ISysUserService;
+import com.ruoyi.citms.util.ExportLimits;
+import com.github.pagehelper.PageHelper;
 
 /**
  * 通知公告 业务实现（CITMS）
@@ -59,6 +61,25 @@ public class NoticeServiceImpl implements INoticeService
     public List<Notice> selectNoticeList(Notice notice)
     {
         return noticeMapper.selectNoticeList(notice);
+    }
+
+    /**
+     * P11-2 / 评审 P1-3：导出专用查询——只取「上限 + 1」行。
+     * count=false 免去 count(*) 全表扫；clearPage() 放 finally 防止 ThreadLocal 分页参数污染后续查询。
+     */
+    @Override
+    @DataScope(deptAlias = "i", userAlias = "i")
+    public List<Notice> selectNoticeListForExport(Notice notice)
+    {
+        PageHelper.startPage(1, ExportLimits.MAX_ROWS + 1, false);
+        try
+        {
+            return noticeMapper.selectNoticeList(notice);
+        }
+        finally
+        {
+            PageHelper.clearPage();
+        }
     }
 
     @Override

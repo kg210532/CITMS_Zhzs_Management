@@ -19,6 +19,8 @@ import com.ruoyi.citms.domain.ConstructionProject;
 import com.ruoyi.citms.domain.InvestProject;
 import com.ruoyi.citms.domain.LandTransfer;
 import com.ruoyi.citms.service.IDatacenterService;
+import com.ruoyi.common.exception.ServiceException;
+import com.ruoyi.citms.util.ExportLimits;
 
 /**
  * 数据中心 控制器（三库只读，供 citms-ui 展示 + 导出）
@@ -66,7 +68,12 @@ public class DatacenterController extends BaseController
     @PostMapping("/invest/export")
     public void investExport(HttpServletResponse response, InvestProject investProject)
     {
-        List<InvestProject> list = datacenterService.selectInvestList(investProject);
+        List<InvestProject> list = datacenterService.selectInvestListForExport(investProject);
+        // P11-2 / 评审 P1-3：导出上限护栏（判定必须早于 util.exportExcel，见 ExportLimits 类注释）
+        if (ExportLimits.overLimit(list))
+        {
+            throw new ServiceException(ExportLimits.overLimitMessage(list.size()));
+        }
         ExcelUtil<InvestProject> util = new ExcelUtil<InvestProject>(InvestProject.class);
         util.exportExcel(response, list, "招商数据中心");
     }
@@ -98,7 +105,12 @@ public class DatacenterController extends BaseController
     @PostMapping("/construct/export")
     public void constructExport(HttpServletResponse response, ConstructionProject constructionProject)
     {
-        List<ConstructionProject> list = datacenterService.selectConstructList(constructionProject);
+        List<ConstructionProject> list = datacenterService.selectConstructListForExport(constructionProject);
+        // P11-2 / 评审 P1-3：导出上限护栏（判定必须早于 util.exportExcel，见 ExportLimits 类注释）
+        if (ExportLimits.overLimit(list))
+        {
+            throw new ServiceException(ExportLimits.overLimitMessage(list.size()));
+        }
         ExcelUtil<ConstructionProject> util = new ExcelUtil<ConstructionProject>(ConstructionProject.class);
         util.exportExcel(response, list, "建设数据中心");
     }
@@ -130,7 +142,12 @@ public class DatacenterController extends BaseController
     @PostMapping("/land/export")
     public void landExport(HttpServletResponse response, LandTransfer landTransfer)
     {
-        List<LandTransfer> list = datacenterService.selectLandList(landTransfer);
+        List<LandTransfer> list = datacenterService.selectLandListForExport(landTransfer);
+        // P11-2 / 评审 P1-3：导出上限护栏（判定必须早于 util.exportExcel，见 ExportLimits 类注释）
+        if (ExportLimits.overLimit(list))
+        {
+            throw new ServiceException(ExportLimits.overLimitMessage(list.size()));
+        }
         ExcelUtil<LandTransfer> util = new ExcelUtil<LandTransfer>(LandTransfer.class);
         util.exportExcel(response, list, "土地数据中心");
     }

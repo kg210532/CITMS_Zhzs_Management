@@ -13,6 +13,9 @@ public interface INoticeService
 {
     List<Notice> selectNoticeList(Notice notice);
 
+    /** 导出专用查询（P11-2/P1-3）：只取「上限+1」行 */
+    List<Notice> selectNoticeListForExport(Notice notice);
+
     Notice selectNoticeById(Notice notice);
 
     int insertNotice(Notice notice);

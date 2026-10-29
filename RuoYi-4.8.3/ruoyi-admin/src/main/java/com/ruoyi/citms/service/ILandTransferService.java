@@ -13,6 +13,9 @@ public interface ILandTransferService
     /** 分页列表（带数据权限） */
     public List<LandTransfer> selectLandTransferList(LandTransfer landTransfer);
 
+    /** 导出专用查询（P11-2/P1-3）：只取「上限+1」行，调用方须用 ExportLimits.overLimit 判定 */
+    public List<LandTransfer> selectLandTransferListForExport(LandTransfer landTransfer);
+
     /** 按主键查询（带部门级数据权限，供 IDOR 越权守卫） */
     public LandTransfer selectLandTransferById(LandTransfer landTransfer);
 

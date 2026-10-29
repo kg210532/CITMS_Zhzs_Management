@@ -150,6 +150,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useDict } from '@/composables/useDict'
 import { listTax, getTax, addTax, editTax, removeTax, exportTax, importTemplate, importTax, downloadImportErrorReport } from '@/api/tax'
+import { saveBlobOrNotify } from '@/utils/download'
 
 const { citms_tax_type, citms_audit_status } = useDict('citms_tax_type', 'citms_audit_status')
 
@@ -238,24 +239,9 @@ function handleDelete(row) {
     .catch(() => {})
 }
 
+// P11-2/P1-3：超限时后端返回 JSON，需转为提示而不是下载坏文件（见 utils/download.js）
 function handleExport() {
-  exportTax(queryParams).then((resp) => {
-    const blob = resp.data
-    const cd = resp.headers && resp.headers['content-disposition']
-    let filename = '税务数据.xlsx'
-    if (cd) {
-      const m = cd.match(/filename\*?=(?:UTF-8'')?([^;]+)/i)
-      if (m) filename = decodeURIComponent(m[1].trim())
-    }
-    const url = window.URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = filename
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
-    window.URL.revokeObjectURL(url)
-  })
+  exportTax(queryParams).then((resp) => saveBlobOrNotify(resp, '税务数据.xlsx'))
 }
 
 function handleTemplate() {

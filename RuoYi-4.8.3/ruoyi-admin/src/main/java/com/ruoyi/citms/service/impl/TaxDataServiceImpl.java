@@ -35,6 +35,8 @@ import com.ruoyi.citms.domain.TaxData;
 import com.ruoyi.citms.mapper.TaxDataMapper;
 import com.ruoyi.citms.service.ITaxDataService;
 import com.ruoyi.citms.service.IRecycleService;
+import com.ruoyi.citms.util.ExportLimits;
+import com.github.pagehelper.PageHelper;
 
 /**
  * 税务数据 业务实现
@@ -59,6 +61,27 @@ public class TaxDataServiceImpl implements ITaxDataService
     public List<TaxData> selectTaxDataList(TaxData taxData)
     {
         return taxDataMapper.selectTaxDataList(taxData);
+    }
+
+    /**
+     * P11-2 / 评审 P1-3：导出专用查询——只取「上限 + 1」行。
+     *
+     * <p>{@code count=false} 避免为导出多付一次 count(*) 全表扫；{@code clearPage()} 必须放在
+     * finally，否则 PageHelper 的 ThreadLocal 分页参数会污染同线程后续查询。</p>
+     */
+    @Override
+    @DataScope(deptAlias = "i", userAlias = "i")
+    public List<TaxData> selectTaxDataListForExport(TaxData taxData)
+    {
+        PageHelper.startPage(1, ExportLimits.MAX_ROWS + 1, false);
+        try
+        {
+            return taxDataMapper.selectTaxDataList(taxData);
+        }
+        finally
+        {
+            PageHelper.clearPage();
+        }
     }
 
     @Override

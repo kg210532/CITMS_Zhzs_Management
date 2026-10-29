@@ -205,6 +205,7 @@ import {
   getAuditFields, getChangeDetails
 } from '@/api/audit'
 import { getDictByType } from '@/api/dict'
+import { saveBlobOrNotify } from '@/utils/download'
 
 const { citms_business_type, citms_apply_type, citms_audit_status, citms_audit_result } =
   useDict('citms_business_type', 'citms_apply_type', 'citms_audit_status', 'citms_audit_result')
@@ -425,21 +426,9 @@ function handleDelete(row) {
     .then(() => removeAudit(row.id)).then(() => { ElMessage.success('删除成功'); getList() })
     .catch(() => {})
 }
+// P11-2/P1-3：超限时后端返回 JSON，需转为提示而不是下载坏文件（见 utils/download.js）
 function handleExport() {
-  exportAudit(queryParams).then((resp) => {
-    const blob = resp.data
-    const cd = resp.headers && resp.headers['content-disposition']
-    let filename = '审核记录.xlsx'
-    if (cd) {
-      const m = cd.match(/filename\*?=(?:UTF-8'')?([^;]+)/i)
-      if (m) filename = decodeURIComponent(m[1].trim())
-    }
-    const url = window.URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url; a.download = filename
-    document.body.appendChild(a); a.click(); document.body.removeChild(a)
-    window.URL.revokeObjectURL(url)
-  })
+  exportAudit(queryParams).then((resp) => saveBlobOrNotify(resp, '审核记录.xlsx'))
 }
 
 onMounted(() => getList())

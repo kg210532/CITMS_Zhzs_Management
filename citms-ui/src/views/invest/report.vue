@@ -303,6 +303,7 @@ import { addAndSubmitAudit, getChangeDetails, getAuditFields, listAudit } from '
 import ChangeCompare from '@/components/ChangeCompare.vue'
 import { listAttachment, addAttachment, removeAttachment, downloadAttachment, uploadFile } from '@/api/attachment'
 import { API_BASE } from '@/config/constants'
+import { saveBlobOrNotify } from '@/utils/download'
 
 const { citms_industry, citms_area, citms_input_unit, citms_inv_status, citms_audit_status } = useDict(
   'citms_industry', 'citms_area', 'citms_input_unit', 'citms_inv_status', 'citms_audit_status'
@@ -631,24 +632,9 @@ function handleRemoveAttachment(row) {
     .catch(() => {})
 }
 
+// P11-2/P1-3：超限时后端返回 JSON，需转为提示而不是下载坏文件（见 utils/download.js）
 function handleExport() {
-  exportInvest(queryParams).then((resp) => {
-    const blob = resp.data
-    const cd = resp.headers && resp.headers['content-disposition']
-    let filename = '招商引资项目.xlsx'
-    if (cd) {
-      const m = cd.match(/filename\*?=(?:UTF-8'')?([^;]+)/i)
-      if (m) filename = decodeURIComponent(m[1].trim())
-    }
-    const url = window.URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = filename
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
-    window.URL.revokeObjectURL(url)
-  })
+  exportInvest(queryParams).then((resp) => saveBlobOrNotify(resp, '招商引资项目.xlsx'))
 }
 
 function handleTemplate() {

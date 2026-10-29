@@ -25,6 +25,8 @@ import com.ruoyi.citms.mapper.AuditCallbackRetryMapper;
 import com.ruoyi.citms.mapper.AuditChangeDetailMapper;
 import com.ruoyi.citms.mapper.AuditMapper;
 import com.ruoyi.citms.service.IAuditService;
+import com.ruoyi.citms.util.ExportLimits;
+import com.github.pagehelper.PageHelper;
 
 /**
  * 审核记录 业务实现（CITMS）
@@ -68,6 +70,25 @@ public class AuditServiceImpl implements IAuditService
     public List<AuditRecord> selectAuditList(AuditRecord auditRecord)
     {
         return auditMapper.selectAuditList(auditRecord);
+    }
+
+    /**
+     * P11-2 / 评审 P1-3：导出专用查询——只取「上限 + 1」行。
+     * count=false 免去 count(*) 全表扫；clearPage() 放 finally 防止 ThreadLocal 分页参数污染后续查询。
+     */
+    @Override
+    @DataScope(deptAlias = "i", userAlias = "i")
+    public List<AuditRecord> selectAuditListForExport(AuditRecord auditRecord)
+    {
+        PageHelper.startPage(1, ExportLimits.MAX_ROWS + 1, false);
+        try
+        {
+            return auditMapper.selectAuditList(auditRecord);
+        }
+        finally
+        {
+            PageHelper.clearPage();
+        }
     }
 
     @Override

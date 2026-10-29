@@ -13,6 +13,8 @@ import com.ruoyi.citms.domain.AuditRecord;
 public interface IAuditService
 {
     List<AuditRecord> selectAuditList(AuditRecord auditRecord);
+    /** 导出专用查询（P11-2/P1-3）：只取「上限+1」行 */
+    public List<AuditRecord> selectAuditListForExport(AuditRecord auditRecord);
 
     AuditRecord selectAuditById(AuditRecord auditRecord);
 

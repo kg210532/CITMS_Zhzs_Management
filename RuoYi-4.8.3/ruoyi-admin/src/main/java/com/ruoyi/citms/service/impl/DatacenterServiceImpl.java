@@ -12,6 +12,8 @@ import com.ruoyi.citms.domain.InvestProject;
 import com.ruoyi.citms.domain.LandTransfer;
 import com.ruoyi.citms.mapper.DatacenterMapper;
 import com.ruoyi.citms.service.IDatacenterService;
+import com.ruoyi.citms.util.ExportLimits;
+import com.github.pagehelper.PageHelper;
 
 /**
  * 数据中心 Service 实现（三库只读）
@@ -36,6 +38,22 @@ public class DatacenterServiceImpl implements IDatacenterService
         return datacenterMapper.selectInvestList(query);
     }
 
+    /** P11-2 / 评审 P1-3：导出专用查询——只取「上限 + 1」行（count=false + clearPage） */
+    @Override
+    @DataScope(deptAlias = "i", userAlias = "i")
+    public List<InvestProject> selectInvestListForExport(InvestProject query)
+    {
+        PageHelper.startPage(1, ExportLimits.MAX_ROWS + 1, false);
+        try
+        {
+            return datacenterMapper.selectInvestList(query);
+        }
+        finally
+        {
+            PageHelper.clearPage();
+        }
+    }
+
     @Override
     @DataScope(deptAlias = "i", userAlias = "i")
     public InvestProject selectInvestById(InvestProject query)
@@ -57,6 +75,22 @@ public class DatacenterServiceImpl implements IDatacenterService
         return datacenterMapper.selectConstructList(query);
     }
 
+    /** P11-2 / 评审 P1-3：导出专用查询——只取「上限 + 1」行（count=false + clearPage） */
+    @Override
+    @DataScope(deptAlias = "i", userAlias = "i")
+    public List<ConstructionProject> selectConstructListForExport(ConstructionProject query)
+    {
+        PageHelper.startPage(1, ExportLimits.MAX_ROWS + 1, false);
+        try
+        {
+            return datacenterMapper.selectConstructList(query);
+        }
+        finally
+        {
+            PageHelper.clearPage();
+        }
+    }
+
     @Override
     @DataScope(deptAlias = "i", userAlias = "i")
     public ConstructionProject selectConstructById(ConstructionProject query)
@@ -76,6 +110,22 @@ public class DatacenterServiceImpl implements IDatacenterService
     public List<LandTransfer> selectLandList(LandTransfer query)
     {
         return datacenterMapper.selectLandList(query);
+    }
+
+    /** P11-2 / 评审 P1-3：导出专用查询——只取「上限 + 1」行（count=false + clearPage） */
+    @Override
+    @DataScope(deptAlias = "i", userAlias = "i")
+    public List<LandTransfer> selectLandListForExport(LandTransfer query)
+    {
+        PageHelper.startPage(1, ExportLimits.MAX_ROWS + 1, false);
+        try
+        {
+            return datacenterMapper.selectLandList(query);
+        }
+        finally
+        {
+            PageHelper.clearPage();
+        }
     }
 
     @Override

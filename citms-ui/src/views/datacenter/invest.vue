@@ -94,6 +94,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import { useDict } from '@/composables/useDict'
 import { listInvest, exportInvestData } from '@/api/datacenter'
+import { saveBlobOrNotify } from '@/utils/download'
 
 const { citms_industry, citms_area, citms_inv_status, citms_audit_status } = useDict(
   'citms_industry', 'citms_area', 'citms_inv_status', 'citms_audit_status'
@@ -128,24 +129,9 @@ function resetQuery() {
   getList()
 }
 
+// P11-2/P1-3：超限时后端返回 JSON，需转为提示而不是下载坏文件（见 utils/download.js）
 function handleExport() {
-  exportInvestData(queryParams).then((resp) => {
-    const blob = resp.data
-    const cd = resp.headers && resp.headers['content-disposition']
-    let filename = '招商数据中心.xlsx'
-    if (cd) {
-      const m = cd.match(/filename\*?=(?:UTF-8'')?([^;]+)/i)
-      if (m) filename = decodeURIComponent(m[1].trim())
-    }
-    const url = window.URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = filename
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
-    window.URL.revokeObjectURL(url)
-  })
+  exportInvestData(queryParams).then((resp) => saveBlobOrNotify(resp, '招商数据中心.xlsx'))
 }
 
 onMounted(() => getList())
