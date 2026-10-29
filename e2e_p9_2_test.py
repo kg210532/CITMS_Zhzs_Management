@@ -10,9 +10,10 @@ Verify:
   5. Mark all read → all is_read = 1
   6. Permission: viewer can see messages, cannot mark read (if no perm)
 """
+import os
 import urllib.request, urllib.parse, http.cookiejar, json, sys
 
-BASE = "http://127.0.0.1:8081"
+BASE = os.environ.get("CITMS_BASE", "http://127.0.0.1:8081")
 PASS = 0
 FAIL = 0
 

@@ -1,0 +1,54 @@
+name: citms-ci
+
+# P11-4 最小 CI（对应评审 P11-4 ②）
+# 边界：只做「可无人工介入、无需数据库」的两件事 —— Java 单测/编译 + 前端构建与口令门禁。
+# 明确不跑：任何 e2e（需 MySQL 5.7 + --no-captcha 起服务）、任何 SQL（p1_01 含 18 条 DROP 属红线）。
+
+on:
+  push:
+    branches: ["master", "feature/**", "docs/**"]
+  pull_request:
+
+jobs:
+  java:
+    name: Java 单测与打包
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+      - name: 单元测试（P11-4 新增 4 个测试类）
+        run: mvn -B -f RuoYi-4.8.3/pom.xml test
+      - name: 确认用例真被执行（防止 surefire 静默跳过）
+        run: |
+          REPORT=$(find RuoYi-4.8.3 -path "*/surefire-reports/*.txt" | head -20)
+          if [ -z "$REPORT" ]; then echo "::error::没有生成 surefire 报告，用例可能被跳过"; exit 1; fi
+          grep -h "Tests run:" $REPORT
+      - name: 打包（确保 main 代码可编译）
+        run: mvn -B -f RuoYi-4.8.3/pom.xml -DskipTests package
+
+  frontend:
+    name: 前端构建与口令门禁
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: citms-ui
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: citms-ui/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - name: P2-9 门禁：演示口令不得出现在构建产物
+        run: |
+          if grep -rq "admin123" dist/assets; then
+            echo "::error::构建产物中发现演示口令 admin123（P11-3/P2-9 门禁失败）"
+            exit 1
+          fi
+          echo "OK: dist 无演示口令"

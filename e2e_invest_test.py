@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """P3 招商引资模块 端到端验证（无头 API 级，后端临时 -Dshiro.user.captchaEnabled=false 启动）"""
+import os
 import urllib.request, urllib.parse, http.cookiejar, json, os
 
 os.environ["no_proxy"] = "*"; os.environ["NO_PROXY"] = "*"
-BASE = "http://127.0.0.1:8081"
-
+BASE = os.environ.get("CITMS_BASE", "http://127.0.0.1:8081")
 def make_opener():
     cj = http.cookiejar.CookieJar()
     return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj)), cj

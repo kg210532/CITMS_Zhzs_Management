@@ -13,12 +13,13 @@ E3  每个图表有数据：trend 序列 / 分布图非空且骨架完整
 用法（后端须已起在 8081，且 --no-captcha）：
     python p85_consistency_check.py
 """
+import os
 import json
 import subprocess
 
 import requests
 
-BASE = "http://localhost:8081"
+BASE = os.environ.get("CITMS_BASE", "http://127.0.0.1:8081")
 RESULTS = []
 TABLE_ROWS = []   # (指标, 筛选, 接口值, SQL自算, 一致)
 

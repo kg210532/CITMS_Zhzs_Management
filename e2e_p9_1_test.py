@@ -7,9 +7,10 @@
   2. XSS 清洗：paste <script> + <img onerror> → save → content stripped
   3. Permission: viewer1 cannot access /type/list (403), reporter1 can (200)
 """
+import os
 import urllib.request, urllib.parse, http.cookiejar, json, sys
 
-BASE = "http://127.0.0.1:8081"
+BASE = os.environ.get("CITMS_BASE", "http://127.0.0.1:8081")
 PASS = 0
 FAIL = 0
 

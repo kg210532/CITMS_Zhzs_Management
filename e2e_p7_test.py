@@ -5,10 +5,11 @@
   P7-3: 错误行可下载报告（土地+税务）
   P7-4: 税务三元组唯一验证
 """
+import os
 import urllib.request, urllib.parse, http.cookiejar, json, os, sys, time, io, uuid
 
 os.environ["no_proxy"] = "*"; os.environ["NO_PROXY"] = "*"
-BASE = "http://127.0.0.1:8081"
+BASE = os.environ.get("CITMS_BASE", "http://127.0.0.1:8081")
 PASS = 0; FAIL = 0
 
 def make_opener():

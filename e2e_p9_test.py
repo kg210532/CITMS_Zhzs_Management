@@ -5,9 +5,10 @@
 前置：后端须以 --no-captcha 启动（stop-all.sh && sleep 3 && start-all.sh --no-captcha）。
 判成功 code=0（登录/业务 JSON），越权/未登录看 HTTP 401/403 或 code!=0。
 """
+import os
 import urllib.request, urllib.parse, http.cookiejar, json, sys, time
 
-BASE = "http://127.0.0.1:8081"
+BASE = os.environ.get("CITMS_BASE", "http://127.0.0.1:8081")
 PASSED, FAILED = 0, 0
 
 OK_MARK, BAD_MARK = "\u2713", "\u2717"

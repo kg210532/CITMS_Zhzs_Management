@@ -20,11 +20,11 @@
 前置：后端以 --shiro.user.captchaEnabled=false 启动于 8081。
 测试结束清理自建数据，保证可重复运行。
 """
+import os
 import urllib.request, urllib.parse, http.cookiejar, json, os, sys, uuid, time, subprocess
 
 os.environ["no_proxy"] = "*"; os.environ["NO_PROXY"] = "*"
-BASE = "http://127.0.0.1:8081"
-
+BASE = os.environ.get("CITMS_BASE", "http://127.0.0.1:8081")
 SQL = ("docker exec citms-mysql mysql -uroot -ppassword --default-character-set=utf8mb4 "
        "-e \"USE ry; %s\" 2>/dev/null")
 

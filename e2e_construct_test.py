@@ -13,11 +13,11 @@
   4. 编辑仅传单字段，不把其他列置空
   5. 导出返回字节；删除后回到基线
 """
+import os
 import urllib.request, urllib.parse, http.cookiejar, json, os
 
 os.environ["no_proxy"] = "*"; os.environ["NO_PROXY"] = "*"
-BASE = "http://127.0.0.1:8081"
-
+BASE = os.environ.get("CITMS_BASE", "http://127.0.0.1:8081")
 def make_opener():
     cj = http.cookiejar.CookieJar()
     return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj)), cj

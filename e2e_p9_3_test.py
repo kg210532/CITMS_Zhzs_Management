@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """P9-3 附件收口 E2E Test"""
+import os
 import urllib.request, urllib.parse, http.cookiejar, json, sys
 
-BASE = "http://127.0.0.1:8081"
+BASE = os.environ.get("CITMS_BASE", "http://127.0.0.1:8081")
 PASSED, FAILED = 0, 0
 
 def check(name, cond, detail=""):

@@ -17,6 +17,7 @@ B) P8-2 taxDetail 数据权限隔离
 用法（后端须已起在 8081）：
     /Users/macbook/.workbuddy/binaries/python/envs/default/bin/python p8_final_verify.py
 """
+import os
 import io
 import subprocess
 import sys
@@ -30,7 +31,7 @@ except Exception:  # noqa
     run_p85 = None
     P85_TABLE = []
 
-BASE = "http://localhost:8081"
+BASE = os.environ.get("CITMS_BASE", "http://127.0.0.1:8081")
 PWD = "admin123"
 TMP = "【P8验证】"
 NAME_A = TMP + "A本部门企业(203)"

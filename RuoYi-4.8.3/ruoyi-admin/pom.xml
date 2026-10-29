@@ -15,6 +15,20 @@
         web服务入口
     </description>
 
+    <!-- P11-4：本模块内导入 junit-bom，把 junit-jupiter / junit-platform 全族钉在 5.12.2(=platform 1.12.2)。
+         不导入的话，spring-boot 4.0.3 的 BOM 会把 platform 侧拉到 6.x，本机无缓存 → 离线 mvn -o test 直接失败。 -->
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.junit</groupId>
+                <artifactId>junit-bom</artifactId>
+                <version>5.12.2</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
     <dependencies>
 
         <!-- SpringBoot集成thymeleaf模板 -->
@@ -58,6 +72,31 @@
             <groupId>org.jsoup</groupId>
             <artifactId>jsoup</artifactId>
             <version>1.18.1</version>
+        </dependency>
+
+        <!-- ===================== P11-4 单元测试依赖 =====================
+             仅 scope=test，不进入打包产物、不影响运行时。
+             版本刻意写死为「本机 ~/.m2 已缓存」的版本，不用 spring-boot-starter-test：
+             后者会被 spring-boot BOM(4.0.3) 拉到本地没有的版本，导致离线 mvn -o test 失败。
+             同时避免引入 PowerMock / H2 / Testcontainers —— 那会把 5 秒的离线单测变成要网络+Docker。
+        -->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>5.12.2</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.mockito</groupId>
+            <artifactId>mockito-core</artifactId>
+            <version>5.17.0</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.mockito</groupId>
+            <artifactId>mockito-junit-jupiter</artifactId>
+            <version>5.17.0</version>
+            <scope>test</scope>
         </dependency>
 
     </dependencies>

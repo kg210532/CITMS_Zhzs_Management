@@ -16,11 +16,11 @@
        - 新三元组 -> 插入成功，计数 +1
        - 重复三元组 -> 提示「已存在」，计数不变
 """
+import os
 import urllib.request, urllib.parse, http.cookiejar, json, os, sys, io
 
 os.environ["no_proxy"] = "*"; os.environ["NO_PROXY"] = "*"
-BASE = "http://127.0.0.1:8081"
-
+BASE = os.environ.get("CITMS_BASE", "http://127.0.0.1:8081")
 def make_opener():
     cj = http.cookiejar.CookieJar()
     return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj)), cj

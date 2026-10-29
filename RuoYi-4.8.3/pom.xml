@@ -238,6 +238,18 @@
                 <artifactId>spring-boot-maven-plugin</artifactId>
                 <version>${spring-boot.version}</version>
             </plugin>
+            <!-- P11-4：显式锁定 surefire 3.x，否则 Maven 用 super-POM 的旧版本，
+                 JUnit 5 用例会被静默跳过（BUILD SUCCESS 但一个用例都没跑）。
+                 版本取 3.5.4：本机 ~/.m2 已缓存其 surefire-junit-platform 提供者，
+                 3.2.5 缺该提供者 → 离线 mvn -o test 会报 absent。 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.5.4</version>
+                <configuration>
+                    <useModulePath>false</useModulePath>
+                </configuration>
+            </plugin>
         </plugins>
     </build>
 
