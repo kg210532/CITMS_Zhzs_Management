@@ -15,6 +15,7 @@
   - audit 自审分支做异常保护，避免中文异常导致 ascii 编解码崩溃；
   - GET 守卫若未生效则跳过破坏性 REMOVE，避免误删种子数据。
 """
+import os
 import sys, json, urllib.parse, urllib.request, urllib.error
 
 try:
@@ -23,7 +24,7 @@ try:
 except Exception:
     pass
 
-BASE = "http://127.0.0.1:8081"
+BASE = os.environ.get("CITMS_BASE", "http://127.0.0.1:8081")
 PWD = "admin123"
 SUCCESS_CODES = {0, 200}
 # 命中以下任意关键词即视为「被权限/越权逻辑拦截」
@@ -126,6 +127,25 @@ def test_module(att, ctrl, module, get_path, rem_path, vid):
     record("GET", module, "control(admin_citms)", False, b, info)
 
 
+def pick_foreign_id(att, ctrl, list_path):
+    """挑一条「对照方能看、攻击方看不到」的记录 id —— 这才是真正的跨部门越权靶子。
+
+    P11-4 修正：原用例硬编码 id=1，但 land 的 id=1 恰是 reporter1 本人数据
+    （data_scope=5 会追加 `OR user_id=101`，合法放行），notice 的 id=1 因种子脚本未重置
+    AUTO_INCREMENT 而根本不存在 —— 两条 FAIL 都是**用例数据定位缺陷**，不是守卫失效。
+    """
+    _, ja = att.call("GET", list_path)
+    _, jc = ctrl.call("GET", list_path)
+    att_ids = set()
+    for r in (ja.get("rows") or []):
+        att_ids.add(str(r.get("id")))
+    for r in (jc.get("rows") or []):
+        rid = str(r.get("id"))
+        if rid not in att_ids:
+            return int(rid)
+    return None
+
+
 def test_audit_self(att_auditor):
     """auditor1 自建草稿 -> 提交 -> 自己审核自己，应被「不能审核本人」拦截。
     AuditController.add 无 @RequestBody，接收表单绑定；add 响应不含新 ID，需 list 反查。"""
@@ -221,8 +241,19 @@ def main():
     if not ok3:
         print(f"[FATAL] auditor1 登录失败: {safe(b3)}"); sys.exit(2)
 
-    test_module(s_att, s_ctrl, "land", "/citms/land/{}", "/citms/land/remove", 1)
-    test_module(s_att, s_ctrl, "notice", "/citms/notice/{}", "/citms/notice/remove", 1)
+    # P11-4：靶子改为动态选取（对照方可见、攻击方不可见），不再硬编码 id=1
+    for module, list_path, get_path, rem_path in [
+            ("land", "/citms/land/list?pageNum=1&pageSize=200",
+             "/citms/land/{}", "/citms/land/remove"),
+            ("notice", "/citms/notice/list?pageNum=1&pageSize=200",
+             "/citms/notice/{}", "/citms/notice/remove")]:
+        vid = pick_foreign_id(s_att, s_ctrl, list_path)
+        if vid is None:
+            record("GET", module, "attacker(reporter1)", True, None,
+                   "SKIP: 库中无边可选的跨部门记录（本用例无从构造越权靶子）")
+            continue
+
+        test_module(s_att, s_ctrl, module, get_path, rem_path, vid)
     test_audit_self(s_aud)
     test_audit_edit_idor(s_att, s_ctrl)
 
