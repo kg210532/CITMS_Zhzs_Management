@@ -52,6 +52,26 @@
     → ① 新 e2e 脚本必须在结束时**还原业务行**（名称 + audit_status，用开场快照而非硬编码）；
     ② 跑回归前先清 `citms_audit_record` 里本用例前缀的残留行。
 
+### [2026-10-29] 待补 · 目标章节：§二 高危陷阱（新增 4 条，接 P11-1 的 15–19 号）
+
+> 来源：P11-2 / P11-3 / P11-4
+
+20. **导出类需求只能卡在 `util.exportExcel(...)` 之前**：`ExcelUtil.java:648` 的
+    `wb.write(response.getOutputStream())` 才提交响应，且 `:650-653` 的 catch **只 log 不抛**。
+    在它之后抛异常 → 前端拿到 0 字节/半截 xlsx（且日志全绿）。判定语句必须写在调用之前。
+21. **MySQL 5.7 幂等建索引没有 `IF NOT EXISTS`**：用 `information_schema.STATISTICS` 判断 +
+    `PREPARE/EXECUTE/DEALLOCATE`；跳过分支给 `SELECT '...'`（空串会语法错）；必须 `DEALLOCATE`（否则
+    `stmt already exists`）；**不要用 `DELIMITER`/存储过程** —— `mysql <` 能用但 JDBC 解析失败。
+22. **Spring Boot 4.0.3 下引 JUnit5 单测的三个连环坑**：① 用 `spring-boot-starter-test` 会被 BOM
+    拉到 junit 6.x（本机无缓存，离线 `mvn -o test` 直接失败）；② 只写 `junit-jupiter:5.12.2` 也不够，
+    聚合包的**子构件**仍被 BOM 抬到 6.0.3 → 必须在模块内 `import junit-bom:5.12.2`；
+    ③ surefire 3.2.5 缺 `surefire-junit-platform` 提供者 → 用 3.5.4。判据不是 `BUILD SUCCESS`，
+    而是 **`Tests run: N` 且 N>0**。
+23. **跨用例共享硬编码业务键的 e2e，失败退出会污染下一轮**：`e2e_p9_test.py` 的税号+期间+税种
+    被上一轮中途退出留下的行占住 → 下一轮报 `Duplicate entry ... for key 'uk_tax_triple'`，
+    看起来像回归。→ 判断「是否新回归」先查该行的 `create_time` 与本轮时间的先后，
+    并优先做「stash 改动 + 重编译 + 重跑」对照，别靠推理。
+
 ---
 
 ## 并入记录

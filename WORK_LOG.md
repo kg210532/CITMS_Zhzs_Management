@@ -1789,3 +1789,68 @@ v1.0-P10-integration-demo-selfcheck  ← HEAD
 
 - `e2e_idor_test.py` 的 2 个既有 FAIL 属**数据权限类缺陷**，与 P11 无关，建议单列一条（候选归入 P11-2/P11-3 一并复核，或直接查 `land`/`notice` 的 `@DataScope` 别名）。
 - ADD 落表若要重启，需先补齐 §六 的 6 项口径（见 DECISION 文档）。
+
+---
+
+## 2026-10-29 · P11-2 / P11-3 / P11-4 剩余三包收口
+
+> 依据 `docs/P11_代码评审报告.md` §4。分支链：`feature/p11-2-perf` → `feature/p11-3-security` → `feature/p11-4-testbed`
+> （均基于 1a/1b 之后，未合 master）。用户裁决：三包全做 / 允许 test-scope 依赖 / 只移除口令文案 /
+> 导出上限 20000 / 附件嗅探本窗口做 / 新建 `.github/workflows/ci.yml`。
+
+### 一、P11-2 性能与容量（P1-3 / P3-11）
+
+| 项 | 改法 | 实测 |
+|---|---|---|
+| 导出上限 | 新增 `ExportLimits`（20000，「拒绝」不「截断」）；Service 侧 `PageHelper.startPage(1, MAX+1, false)` + `finally clearPage()`；Controller 在 `util.exportExcel(...)` **之前**抛 `ServiceException` | 库内 40055 行导出 → **0.3s 返回 `application/json` + code=500**，响应体前两字节 `{"` 而非 `PK` |
+| 前端守卫 | 新增 `utils/download.js` 的 `saveBlobOrNotify`（blob 是 JSON 时转提示）；9 个视图接入；7 个 api 导出 `timeout=120s` | 避免用户下到「装着 JSON 的 .xlsx」 |
+| 索引 | `sql/p11_02_perf_index.sql`：16 个 `idx_p11_*`（ds / todo / report+sign） | 连跑 3 次 ERROR=0；`EXPLAIN` 待办计数命中 `idx_p11_inv_todo`（type=ref） |
+| 统计 SQL | `StatMapper` **10 处** `YEAR(x)=#{year}` → 半开区间（第 11 处是注释） | `/stat/investTrend?year=2026` 12 桶、ΣsignAmount=238.40 万元 = DB 238.4000 万元 |
+| 1 万行导入 | 按裁决**不批量化** | **37.9s 未达 15s 门限**；原因定位为逐行 `selectByCode`+`insert`（2N 往返）；候选方案（预取编号 + insertBatch，预计 5–8s，推算未实测）写入报告 §四 |
+| 1 万行导出 | — | **0.9s / 1.19MB**（10055 行） |
+
+峰值内存未采集：沙箱禁止 `ps`、macOS 无 `free -m`，报告 §六 已注明替代证据（超限 0.3s 被拒 + 无 OOM 日志）。
+
+### 二、P11-3 安全与交付收口（P2-6/7/8/9/10）
+
+- **附件**（最重）：新增 `FileSignature`（魔数判族，不看 Content-Type）+ 登记时 5 道路径安全校验 +
+  用磁盘真实 `length()` 覆盖前端 `fileSize`。只放 `insertAttachment`（放下载路径会让历史附件 500）；
+  校验失败不删物理文件（可能误删他人文件），只 `log.warn` 记孤儿。
+- **导入脱敏**：新增 `ImportErrorFormatter`（按异常类型出文案 + 8 位错误码，原文只进 `log.error`）；
+  土地/税务的失败明细 Excel 同步脱敏。
+- **公告预览**：新增 `POST /citms/notice/preview` 用与入库同一条 `HtmlSanitizer`；前端删掉四步正则
+  与死代码 `escapeHtml`，只渲染接口返回值（历史直插脏数据同样被净化）。
+- **口令**：登录页与 `accounts.js` 注释去掉明文；`grep` 源码与**新鲜构建产物**均无口令。
+- 附带：`invest/report.vue` 上传上限 20MB → 10MB（三处口径统一）。
+
+### 三、P11-4 测试基建（P1-5）
+
+- 单测 **24 例**（WorkdayUtil 7 / HtmlSanitizer 7 / ImportErrorFormatter 5 / ExportLimits 5），
+  `mvn -B -o ... test` → `Tests run: 24, Failures: 0, Errors: 0`，**离线**通过。
+- e2e BASE 统一：新增 `e2e_p11_common.py`（含 `--selfcheck`），16 个硬编码脚本改读 `CITMS_BASE`。
+- 最小 CI：`.github/workflows/ci.yml`（java 测例数校验 + 前端构建 + 口令门禁；明确不跑 e2e/SQL）。
+- **顺带清掉一条长期噪音**：`e2e_idor_test.py` 的两处 FAIL 经定位为**用例缺陷**（land 的 id=1 是
+  reporter1 本人数据、notice 的 id=1 不存在），改为动态挑「对照方可见/攻击方不可见」的靶子后
+  `RESULT: PASS`（9/9），**业务守卫一行未改** —— 此前「数据权限有缺陷」的判断被证否。
+
+### 四、验收汇总
+
+| 脚本 | 结果 |
+|---|---|
+| `e2e_p11_2_perf.py` | 8/8 PASS |
+| `e2e_p11_3_security.py` | 10/10 PASS |
+| `mvn -o test` | 24/24（4 个测试类） |
+| `e2e_p4_audit_test.py` | 16/16 |
+| `e2e_p10_selfcheck.py` | 18 PASS + 1 SKIP + 0 FAIL |
+| `e2e_p11_1_cas.py` | 13/13 |
+| `e2e_p11_1b_add_guard.py` | 8/8 |
+| `e2e_p9_test.py` | **87 passed / 0 failed**（附件用例按新契约改为真上传） |
+| `e2e_idor_test.py` | **RESULT: PASS**（由 FAIL 转 PASS） |
+| `e2e_{invest,construct,land,notice}_test.py` | 均 PASS |
+
+### 五、遗留
+
+1. **1 万行导入 37.9s 未达标** —— 需立项做「预取编号 + 批量 insert」，本窗口按裁决未做。
+2. `citms-ui/dist` 本机残留仍含旧口令（gitignore 忽略、不交付；沙箱禁止清空该目录），
+   交付前 `npm run build` 重新生成即可（新鲜构建已实测无口令）。
+3. 三包分支未合 master（需用户指示），合并顺序：1a → 1b → 2 → 3 → 4。
