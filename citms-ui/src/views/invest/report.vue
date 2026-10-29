@@ -590,9 +590,11 @@ function formatSize(bytes) {
 let currentUploadSize = 0
 
 function beforeUpload(file) {
-  const isLt20M = file.size / 1024 / 1024 < 20
-  if (!isLt20M) {
-    ElMessage.warning('附件大小不能超过 20MB')
+  // P11-3/P2-7：前端口径与后端对齐为 10MB（原为 20MB，与服务端 MAX_FILE_SIZE 及
+  // application.yml 的 multipart.max-file-size 不一致，用户会被后端在登记阶段拒绝）
+  const isLt10M = file.size / 1024 / 1024 < 10
+  if (!isLt10M) {
+    ElMessage.warning('附件大小不能超过 10MB')
     return false
   }
   currentUploadSize = file.size

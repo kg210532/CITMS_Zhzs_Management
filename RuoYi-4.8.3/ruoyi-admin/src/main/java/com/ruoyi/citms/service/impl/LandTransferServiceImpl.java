@@ -38,6 +38,9 @@ import com.ruoyi.citms.service.ILandTransferService;
 import com.ruoyi.citms.service.IRecycleService;
 import com.ruoyi.citms.util.ExportLimits;
 import com.github.pagehelper.PageHelper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import com.ruoyi.citms.util.ImportErrorFormatter;
 
 /**
  * 土地出让 业务实现
@@ -47,6 +50,8 @@ import com.github.pagehelper.PageHelper;
 @Service
 public class LandTransferServiceImpl implements ILandTransferService
 {
+    private static final Logger log = LoggerFactory.getLogger(LandTransferServiceImpl.class);
+
     @Autowired
     private LandTransferMapper landTransferMapper;
 
@@ -288,8 +293,13 @@ public class LandTransferServiceImpl implements ILandTransferService
             catch (Exception e)
             {
                 failureNum++;
-                failureMsg.append("<br/>").append(failureNum).append("、地块编号 ").append(p.getPlotNumber()).append(" 导入异常：").append(e.getMessage());
-                failureRows.add(buildFailureRow(i + 2, p, "导入异常：" + e.getMessage()));
+                // P11-3/P2-8：异常原文只进日志；错误报告 Excel 同样只写受控文案
+                String traceCode = ImportErrorFormatter.newTraceCode();
+                log.error("[导入] 土地 行={} 地块编号={} 错误码={}", i + 2, p.getPlotNumber(), traceCode, e);
+                String friendly = ImportErrorFormatter.describe(e, traceCode);
+                failureMsg.append("<br/>").append(failureNum).append("、地块编号 ").append(p.getPlotNumber())
+                        .append(" 导入异常：").append(friendly);
+                failureRows.add(buildFailureRow(i + 2, p, "导入异常：" + friendly));
             }
         }
 

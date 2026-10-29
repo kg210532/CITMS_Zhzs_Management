@@ -37,6 +37,9 @@ import com.ruoyi.citms.service.ITaxDataService;
 import com.ruoyi.citms.service.IRecycleService;
 import com.ruoyi.citms.util.ExportLimits;
 import com.github.pagehelper.PageHelper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import com.ruoyi.citms.util.ImportErrorFormatter;
 
 /**
  * 税务数据 业务实现
@@ -46,6 +49,8 @@ import com.github.pagehelper.PageHelper;
 @Service
 public class TaxDataServiceImpl implements ITaxDataService
 {
+    private static final Logger log = LoggerFactory.getLogger(TaxDataServiceImpl.class);
+
     @Autowired
     private TaxDataMapper taxDataMapper;
 
@@ -258,9 +263,13 @@ public class TaxDataServiceImpl implements ITaxDataService
             catch (Exception e)
             {
                 failureNum++;
+                // P11-3/P2-8：异常原文只进日志；错误报告 Excel 同样只写受控文案
+                String traceCode = ImportErrorFormatter.newTraceCode();
+                log.error("[导入] 税务 行={} 纳税人={} 错误码={}", i + 2, p.getEnterpriseName(), traceCode, e);
+                String friendly = ImportErrorFormatter.describe(e, traceCode);
                 failureMsg.append("<br/>").append(failureNum).append("、纳税人 ").append(p.getEnterpriseName())
-                        .append(" 导入异常：").append(e.getMessage());
-                failureRows.add(buildFailureRow(i + 2, p, "导入异常：" + e.getMessage()));
+                        .append(" 导入异常：").append(friendly);
+                failureRows.add(buildFailureRow(i + 2, p, "导入异常：" + friendly));
             }
         }
 

@@ -22,6 +22,7 @@ import com.ruoyi.citms.domain.Notice;
 import com.ruoyi.citms.service.INoticeService;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.citms.util.ExportLimits;
+import com.ruoyi.citms.util.HtmlSanitizer;
 
 /**
  * 通知公告 控制器（CITMS 业务模块，RESTful JSON，供 citms-ui 调用）
@@ -100,6 +101,20 @@ public class NoticeController extends BaseController
         Notice notice = new Notice();
         notice.setId(id);
         return toAjax(noticeService.withdraw(notice, ShiroUtils.getLoginName()));
+    }
+
+    /**
+     * 富文本预览清洗（P11-3 / 评审 P2-10）。
+     *
+     * <p>前端预览不再自己用正则做安全判定，改为把待预览内容交本接口，
+     * 由服务端用与入库完全相同的 {@link HtmlSanitizer}（Jsoup Safelist）清洗后返回。
+     * 这样连「历史直插、未经清洗」的公告也会在预览时被净化。</p>
+     */
+    @RequiresPermissions("citms:notice:list")
+    @PostMapping("/preview")
+    public AjaxResult preview(@RequestParam(value = "content", required = false) String content)
+    {
+        return AjaxResult.success(HtmlSanitizer.sanitize(content == null ? "" : content));
     }
 
     @RequiresPermissions("citms:notice:report")

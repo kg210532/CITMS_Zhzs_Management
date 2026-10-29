@@ -51,6 +51,16 @@ export function listNoticeType() {
   return request({ url: BASE + '/type/list', method: 'get' })
 }
 
+// 富文本预览清洗（P11-3/P2-10）：前端不再用正则清洗，统一交服务端 Jsoup 白名单处理
+export function previewNotice(content) {
+  return request({
+    url: BASE + '/preview',
+    method: 'post',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    data: 'content=' + encodeURIComponent(content || '')
+  })
+}
+
 // 新增类型
 export function addNoticeType(data) {
   return request({ url: BASE + '/type/add', method: 'post', data })

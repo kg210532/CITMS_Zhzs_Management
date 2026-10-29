@@ -136,7 +136,7 @@ import { ref, reactive, computed, onMounted, onBeforeUnmount, nextTick } from 'v
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useDict } from '@/composables/useDict'
 import { useUserStore } from '@/store/user'
-import { listNotice, getNotice, addNotice, editNotice, removeNotice, publishNotice, withdrawNotice, exportNotice } from '@/api/notice'
+import { listNotice, getNotice, addNotice, editNotice, removeNotice, publishNotice, withdrawNotice, exportNotice, previewNotice } from '@/api/notice'
 import { Editor, Toolbar } from '@wangeditor/editor-for-vue'
 import '@wangeditor/editor/dist/css/style.css'
 import { saveBlobOrNotify } from '@/utils/download'
@@ -182,21 +182,17 @@ onBeforeUnmount(() => {
 // 预览：前端转义双保险（T-12），仅渲染已清洗数据
 const previewVisible = ref(false)
 const sanitizedPreview = ref('')
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&#39;')
-}
-function handlePreview(row) {
-  // 后端已 Jsoup 清洗；前端再做一次危险标签/属性剥离防残留（双保险 T-12）
-  let html = row.content || ''
-  // 剥离 script/style/iframe/object/embed 及 on* event attrs
-  html = html.replace(/<\s*(script|style|iframe|object|embed|form)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
-  html = html.replace(/<\s*(script|style|iframe|object|embed|form)[^>]*\/?\s*>/gi, '')
-  html = html.replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-  html = html.replace(/(href|src)\s*=\s*(["']?)\s*(javascript|data):[^"'>]*/gi, '$1=$2#')
-  sanitizedPreview.value = html
-  previewVisible.value = true
+async function handlePreview(row) {
+  // P11-3/P2-10：前端不再用正则做安全判定（正则方案不可靠），改为渲染服务端
+  // /citms/notice/preview 的返回值 —— 与入库同一条 Jsoup Safelist 清洗规则，
+  // 且对「历史直插、未经清洗」的公告同样生效。
+  const res = await previewNotice(row.content || '')
+  if (res.code === 0) {
+    sanitizedPreview.value = res.msg || ''
+    previewVisible.value = true
+  } else {
+    ElMessage.error(res.msg || '预览失败')
+  }
 }
 
 const loading = ref(false)

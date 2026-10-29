@@ -60,6 +60,18 @@ class Session:
         except Exception as e:
             return 0, (str(e).encode() if binary else {"code": -1, "msg": str(e)})
 
+    def post_raw(self, path, body, content_type):
+        """原始 body 的 POST（P11-3：用于 /common/upload 上传真实文件 fixture）"""
+        r = urllib.request.Request(BASE + path, data=body, method="POST",
+                                   headers={"Content-Type": content_type})
+        try:
+            resp = self.opener.open(r, timeout=60)
+            return resp.status, parse_body(resp.read())
+        except urllib.error.HTTPError as e:
+            return e.code, parse_body(e.read())
+        except Exception as e:
+            return 0, {"code": -1, "msg": str(e)}
+
     def get(self, path, binary=False):
         return self.req(path, "GET", binary=binary)
 
@@ -189,8 +201,25 @@ st, j = s_adm.post("/citms/attachment/add", {"businessType": "OTHER", "businessI
 check("reject .exe upload", j.get("code") != 0, str(j)[:150])
 st, j = s_adm.post("/citms/attachment/add", {"businessType": "OTHER", "businessId": "999901", "fileName": "big.pdf", "filePath": "/profile/upload/p9/big.pdf", "fileSize": str(20 * 1024 * 1024)})
 check("reject >10MB upload", j.get("code") != 0, str(j)[:150])
-st, j = s_adm.post("/citms/attachment/add", {"businessType": "OTHER", "businessId": "999901", "fileName": "p9_report.pdf", "filePath": "/profile/upload/p9/p9_report.pdf", "fileSize": "1024"})
+# P11-3 契约变更（P2-6/P2-7）：附件登记现在会「由 filePath 反推磁盘真实文件」校验大小并做
+# 魔数嗅探，因此这里必须先真上传一个**真 PDF**，再用返回的 /profile 路径登记；
+# 旧的 /profile/upload/p9/p9_report.pdf 是磁盘上不存在的假路径（旧实现只看前端 fileSize，
+# 正是本次要堵的洞）。
+PDF_BYTES = (b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n"
+             b"2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n"
+             b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\n"
+             b"trailer<</Root 1 0 R>>\n%%EOF\n")
+_bd = "----p9pdf"
+_body = b"\r\n".join([
+    ("--" + _bd).encode(),
+    b'Content-Disposition: form-data; name="file"; filename="p9_report.pdf"',
+    b"Content-Type: application/pdf", b"", PDF_BYTES, b""]) + ("--" + _bd + "--\r\n").encode()
+st, up = s_adm.post_raw("/common/upload", _body, "multipart/form-data; boundary=%s" % _bd)
+_real_path = (up or {}).get("fileName") or ""
+check("真实 PDF 上传落盘（P11-3 前置）", bool(_real_path), f"path={_real_path[:60]}")
+st, j = s_adm.post("/citms/attachment/add", {"businessType": "OTHER", "businessId": "999901", "fileName": "p9_report.pdf", "filePath": _real_path, "fileSize": "1024"})
 check("valid .pdf accepted code=0", j.get("code") == 0, str(j)[:200])
+# 注：伪扩展名（PNG 内容 + .pdf 名）的负向断言集中在 e2e_p11_3_security.py 的 S2 用例，此处不重复。
 
 st, j = s_adm.get("/citms/attachment/list?businessType=OTHER&fileName=p9_report&pageNum=1&pageSize=5")
 att = find_row(j.get("rows", []), "fileName", "p9_report.pdf")

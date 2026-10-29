@@ -26,7 +26,7 @@
       </el-form>
 
       <p class="login-tip">
-        演示账号：admin_citms · reporter1 · auditor1 · analyst1 · leader1 · viewer1（密码 admin123）
+        演示账号：admin_citms · reporter1 · auditor1 · analyst1 · leader1 · viewer1（初始口令请向项目管理员获取）
       </p>
     </div>
   </div>

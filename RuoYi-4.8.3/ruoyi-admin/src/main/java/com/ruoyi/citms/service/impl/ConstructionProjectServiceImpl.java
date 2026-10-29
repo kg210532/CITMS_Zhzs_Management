@@ -30,6 +30,9 @@ import com.ruoyi.citms.service.IConstructionProjectService;
 import com.ruoyi.citms.service.IInvestProjectService;
 import com.ruoyi.citms.service.IRecycleService;
 import com.ruoyi.citms.util.ExportLimits;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import com.ruoyi.citms.util.ImportErrorFormatter;
 
 /**
  * 建设项目 业务实现
@@ -39,6 +42,8 @@ import com.ruoyi.citms.util.ExportLimits;
 @Service
 public class ConstructionProjectServiceImpl implements IConstructionProjectService
 {
+    private static final Logger log = LoggerFactory.getLogger(ConstructionProjectServiceImpl.class);
+
     @Autowired
     private ConstructionProjectMapper constructionProjectMapper;
 
@@ -269,7 +274,11 @@ public class ConstructionProjectServiceImpl implements IConstructionProjectServi
             catch (Exception e)
             {
                 failureNum++;
-                failureMsg.append("<br/>").append(failureNum).append("、项目编号 ").append(p.getProjectCode()).append(" 导入异常：").append(e.getMessage());
+                // P11-3/P2-8：异常原文只进日志，前端只见受控文案 + 错误码
+                String traceCode = ImportErrorFormatter.newTraceCode();
+                log.error("[导入] 建设 项目编号={} 错误码={}", p.getProjectCode(), traceCode, e);
+                failureMsg.append("<br/>").append(failureNum).append("、项目编号 ").append(p.getProjectCode())
+                        .append(" 导入异常：").append(ImportErrorFormatter.describe(e, traceCode));
             }
         }
 

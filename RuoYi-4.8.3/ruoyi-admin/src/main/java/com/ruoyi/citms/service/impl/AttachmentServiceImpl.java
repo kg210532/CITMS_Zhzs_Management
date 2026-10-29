@@ -18,6 +18,9 @@ import com.ruoyi.common.utils.uuid.IdUtils;
 import com.ruoyi.citms.domain.Attachment;
 import com.ruoyi.citms.mapper.AttachmentMapper;
 import com.ruoyi.citms.service.IAttachmentService;
+import com.ruoyi.common.config.RuoYiConfig;
+import com.ruoyi.common.utils.file.FileUtils;
+import com.ruoyi.citms.util.FileSignature;
 
 /**
  * 业务附件关联 业务实现（CITMS）
@@ -131,7 +134,23 @@ public class AttachmentServiceImpl implements IAttachmentService
         return attachmentMapper.insertAttachment(attachment);
     }
 
-    /** P9-3 附件上传校验：文件类型白名单 + 文件大小上限 */
+    /**
+     * 附件登记校验（P9-3 起：类型白名单 + 大小上限；P11-3 起：真实文件复核）。
+     *
+     * <p>P11-3 / 评审 P2-6、P2-7 的两处加固：</p>
+     * <ol>
+     *   <li><b>大小改用服务端真实文件</b>：原先判的是前端回传的 {@code getFileSize()}，
+     *       为 null 时整段跳过 —— 等于没校验。现在由 {@code filePath} 反推磁盘文件取
+     *       {@code length()}，并回写覆盖前端值。</li>
+     *   <li><b>内容嗅探</b>：读文件头魔数判定真实类型族，与扩展名不匹配即拒（{@link FileSignature}）。</li>
+     * </ol>
+     *
+     * <p><b>只放在 insertAttachment（登记时）</b>：下载路径不做「文件必须存在」的硬校验，
+     * 否则历史附件（物理文件可能已被清理）会直接 500。</p>
+     *
+     * <p><b>路径安全</b>：{@code filePath} 是前端回传值，必须当作不可信输入处理 ——
+     * 依次挡掉 {@code ..}、非 {@code /upload/} 前缀、canonical 逃逸软链，再取真实文件。</p>
+     */
     private void validateAttachment(Attachment attachment)
     {
         if (StringUtils.isEmpty(attachment.getFileName()))
@@ -147,10 +166,51 @@ public class AttachmentServiceImpl implements IAttachmentService
         {
             throw new ServiceException("不支持的文件类型：" + ext + "（允许：" + String.join("/", ALLOWED_EXTENSIONS) + "）");
         }
-        if (attachment.getFileSize() != null && attachment.getFileSize() > MAX_FILE_SIZE)
+        String lowerExt = ext.toLowerCase();
+
+        // ---- 由 filePath 反推物理文件（路径穿越防护三段） ----
+        String filePath = attachment.getFilePath();
+        if (filePath.indexOf("..") >= 0)
         {
-            throw new ServiceException("文件大小超过限制（最大 10MB）");
+            throw new ServiceException("文件路径非法");
         }
+        String rel = FileUtils.stripPrefix(filePath);   // "/profile/upload/..." -> "/upload/..."
+        if (StringUtils.isEmpty(rel) || !rel.startsWith("/upload/"))
+        {
+            throw new ServiceException("文件路径非法：仅接受本站上传目录下的文件");
+        }
+        java.io.File real = new java.io.File(RuoYiConfig.getProfile() + rel);
+        String canonical;
+        String uploadRoot;
+        try
+        {
+            canonical = real.getCanonicalPath();
+            uploadRoot = new java.io.File(RuoYiConfig.getUploadPath()).getCanonicalPath();
+        }
+        catch (java.io.IOException e)
+        {
+            throw new ServiceException("文件路径非法：无法解析");
+        }
+        if (!canonical.startsWith(uploadRoot + java.io.File.separator))
+        {
+            throw new ServiceException("文件路径非法：超出上传目录");
+        }
+        if (!real.isFile() || real.length() <= 0)
+        {
+            throw new ServiceException("附件文件不存在或尚未上传完成，请重新上传");
+        }
+
+        // ---- P2-7：服务端权威大小（覆盖前端回传，杜绝 null/伪造绕过） ----
+        long realSize = real.length();
+        if (realSize > MAX_FILE_SIZE)
+        {
+            throw new ServiceException("文件大小超过限制（最大 10MB，实际 "
+                    + (realSize / 1024 / 1024) + "MB）");
+        }
+        attachment.setFileSize(realSize);
+
+        // ---- P2-6：魔数嗅探（不看 Content-Type，那是客户端可控值） ----
+        FileSignature.assertMatch(lowerExt, real);
     }
 
     @Override
