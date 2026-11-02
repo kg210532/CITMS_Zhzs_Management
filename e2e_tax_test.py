@@ -87,6 +87,37 @@ def find_row(rows, tax_id_number):
             return r
     return None
 
+
+# ---------- 残留清理 ----------
+# 背景：citms_tax_data 的唯一键 uk_tax_triple = (tax_id_number, tax_period, tax_type)
+# **不含 is_deleted**，而业务侧删除是逻辑删除（is_deleted=1）。因此：
+#   用例上一轮造的固定键行即使被「删除」，仍永久占用唯一键 → 下一轮造数必然
+#   Duplicate entry → 用例红。这不是产品缺陷（RecycleServiceImpl:102 明确
+#   「preserves original ID, avoids unique key conflicts」，回收站靠翻转 is_deleted
+#   恢复，故唯一键必须跨软删保持唯一），而是**用例造数不幂等**。
+# 对策：造数前 + 收尾后，各按固定键**物理删除**一次（仅限本用例自己的 E2E 键，
+# 不触碰任何业务/演示数据）。
+E2E_TAX_KEYS = ("E2ETAX0012026", "E2EIMP9992026")
+
+def purge_e2e_rows():
+    """物理删除本用例固定键的残留行（含 is_deleted=1 的软删残留）。"""
+    try:
+        import subprocess
+        keys = ",".join("'%s'" % k for k in E2E_TAX_KEYS)
+        # ⚠️ 显式指定 --default-character-set=utf8mb4：docker exec 的 mysql 客户端
+        # 默认连接字符集是 latin1，用中文条件会**静默匹配 0 行**，清理悄悄失效。
+        subprocess.run(["docker", "exec", "citms-mysql", "mysql", "-uroot", "-ppassword",
+                        "--default-character-set=utf8mb4", "-D", "ry", "-e",
+                        "DELETE FROM citms_tax_data WHERE tax_id_number IN (%s)" % keys],
+                       capture_output=True, text=True, timeout=60)
+        return True
+    except Exception as e:
+        print(f"  ⚠️ 残留清理失败: {e}")
+        return False
+
+# 造数前先清上一轮残留
+purge_e2e_rows()
+
 # ---------- 导入（multipart/form-data） ----------
 def build_xlsx(headers, rows):
     """使用 openpyxl 生成 xlsx 字节；不可用则返回 None。"""
@@ -290,6 +321,10 @@ else:
         # 复重核对 baseline
         recheck = get_list(openers["reporter1"])[1]
         print(f"  清理后 reporter1 计数={recheck} (基线应为 {initial['reporter1']}) -> {'OK' if recheck==initial['reporter1'] else 'WARN'}")
+
+# 收尾物理清理：逻辑删除的行仍占用 uk_tax_triple，必须物理删除，
+# 否则下一轮跑本用例必然撞唯一键（用例必须可重复执行）。
+purge_e2e_rows()
 
 print("\n" + "=" * 70)
 core_ok = (allok and allok2 and refused and new_id)

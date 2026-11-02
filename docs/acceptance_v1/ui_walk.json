@@ -1,0 +1,32 @@
+{
+  "login": {
+    "url": "http://127.0.0.1:5173/login",
+    "inputs": [
+      {
+        "ph": "用户名",
+        "type": "text"
+      },
+      {
+        "ph": "密码",
+        "type": "password"
+      },
+      {
+        "ph": "验证码",
+        "type": "text"
+      }
+    ],
+    "buttons": [
+      "登 录"
+    ],
+    "links": []
+  },
+  "afterLogin": {
+    "url": "http://127.0.0.1:5173/403"
+  },
+  "dashboard": {
+    "kpiTitles": [],
+    "kpiValues": [],
+    "filterLabels": [],
+    "selects": []
+  }
+}

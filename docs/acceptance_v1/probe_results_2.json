@@ -1,0 +1,66 @@
+[
+  {
+    "id": "T2-审核状态可伪造(复测)",
+    "name": "服务端强制置 DRAFT，忽略前端 auditStatus=APPROVED",
+    "expect": "落库 DRAFT 或直接拒绝",
+    "actual": "code=0 msg=操作成功",
+    "verdict": "写入成功",
+    "note": ""
+  },
+  {
+    "id": "T6-土地上报可写(复测)",
+    "name": "PRD 2.2.3(3)：本期仅预留入口、不交付表单",
+    "expect": "不可写入",
+    "actual": "code=0 msg=操作成功",
+    "verdict": "超范围交付(可写入)",
+    "note": ""
+  },
+  {
+    "id": "T7-税务period是否派生(复测)",
+    "name": "B-04：tax_period 应由 tax_year+tax_month 派生",
+    "expect": "2026-05",
+    "actual": "code=0  msg=操作成功",
+    "verdict": "未写入/未知",
+    "note": ""
+  },
+  {
+    "id": "T9-数据中心税务(复核)",
+    "name": "A-05：税务数据不进入数据中心",
+    "expect": "端点不存在/无数据",
+    "actual": "HTTP=200 body={'msg': \"No static resource citms/datacenter/tax/list for request '/citms/datacenter/tax/list'.\", 'code': 500}",
+    "verdict": "需判读响应体",
+    "note": ""
+  },
+  {
+    "id": "T12-viewer1权限清单",
+    "name": "viewer1 持有的 citms 权限（PRD 4.2 对照）",
+    "expect": "viewer1 不应有 stat/审核/上报权限",
+    "actual": "共0项: []",
+    "verdict": "需对照 4.2",
+    "note": ""
+  },
+  {
+    "id": "T13-viewer1读统计",
+    "name": "viewer1 调 /citms/stat/investKpi",
+    "expect": "403（无权限角色）",
+    "actual": "HTTP=200 code=0",
+    "verdict": "越权可读",
+    "note": ""
+  },
+  {
+    "id": "T12-leader1权限清单",
+    "name": "leader1 持有的 citms 权限（PRD 4.2 对照）",
+    "expect": "viewer1 不应有 stat/审核/上报权限",
+    "actual": "共0项: []",
+    "verdict": "需对照 4.2",
+    "note": ""
+  },
+  {
+    "id": "T13-leader1读统计",
+    "name": "leader1 调 /citms/stat/investKpi",
+    "expect": "403（无权限角色）",
+    "actual": "HTTP=200 code=0",
+    "verdict": "越权可读",
+    "note": ""
+  }
+]

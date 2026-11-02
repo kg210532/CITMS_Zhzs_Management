@@ -1,0 +1,50 @@
+[
+  {
+    "id": "T14-getInfo结构",
+    "name": "取当前账号权限清单用于对照 PRD 4.2",
+    "expect": "permissions 数组非空",
+    "actual": "顶层键=['msg', 'code']",
+    "verdict": "结构需判读",
+    "note": ""
+  },
+  {
+    "id": "T14b-admin权限数",
+    "name": "admin 应有 citms:*",
+    "expect": ">0",
+    "actual": "permissions=0",
+    "verdict": "需判读",
+    "note": ""
+  },
+  {
+    "id": "T2b-落库审核状态",
+    "name": "上报人对 auditStatus 无控制权，新增应为 DRAFT/PENDING",
+    "expect": "DRAFT",
+    "actual": "projectName=验收探针-审核状态伪造 auditStatus=APPROVED id=128491",
+    "verdict": "伪造成功(审核可绕过)",
+    "note": ""
+  },
+  {
+    "id": "T7b-税务period派生",
+    "name": "B-04：tax_period 由 tax_year+tax_month 派生",
+    "expect": "2026-05",
+    "actual": "taxPeriod=1999-01 taxYear=2026 taxMonth=5",
+    "verdict": "派生未生效(接受任意入参)",
+    "note": ""
+  },
+  {
+    "id": "T15-角色清单",
+    "name": "对照 PRD 4.1 六类角色",
+    "expect": "ADMIN/AUDITOR/REPORTER/ANALYST/LEADER/VIEWER",
+    "actual": "实际=[]",
+    "verdict": "需对照",
+    "note": ""
+  },
+  {
+    "id": "T16-viewer1角色",
+    "name": "viewer1 的角色编码",
+    "expect": "ROLE_VIEWER/viewer",
+    "actual": "roles=[]",
+    "verdict": "需判读",
+    "note": ""
+  }
+]

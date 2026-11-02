@@ -1854,3 +1854,86 @@ v1.0-P10-integration-demo-selfcheck  ← HEAD
 2. `citms-ui/dist` 本机残留仍含旧口令（gitignore 忽略、不交付；沙箱禁止清空该目录），
    交付前 `npm run build` 重新生成即可（新鲜构建已实测无口令）。
 3. 三包分支未合 master（需用户指示），合并顺序：1a → 1b → 2 → 3 → 4。
+
+---
+
+## 2026-11-02 R2 验收修复 · 批次 0（D-1 用例适配遗漏）
+
+### 一、做了什么
+
+**批次 0 定位**：R4 计划 §0.2「唯一硬伤，先清零」——`e2e_p9_3_test.py` 未随 P11-3 适配附件登记契约
+（服务端改为「由 filePath 反推磁盘真实文件取 length() + 魔数嗅探 + 文件必须真实存在」），
+仍登记假路径 `/profile/upload/test/test_report.pdf`，被**正确拒绝** → 长期 12 passed / 2 failed。
+**性质：用例红 ≠ 功能坏**（P11-3 能力已由 `e2e_p11_3_security.py` 独立验证通过）。本批**零生产代码改动**。
+
+**分支**：从 `feature/p11-4-testbed` 切 `feature/r2-fix`。
+
+| 文件 | 改动 | 判据变化 |
+|---|---|---|
+| `e2e_p9_3_test.py` | 加 `post_raw`（multipart）；真 PDF 经 `/common/upload` 落盘后用**真实路径**登记；新增 2 条反向断言（假路径被拒 / >10MB **真实文件**被拒——真实落盘 11MB，验证服务端按**服务端真实字节数**而非前端值判定）；收尾清理磁盘物理文件 + 物理删 DB 行 | 12/2 → **20/20** |
+| `e2e_p9_test.py` | 造数前物理清 tax/land 残留；`plotNumber` 精度由分钟（`TS[:4]`=HHMM）提到**秒+PID**；造数失败时**跳过删除**而非 `row["id"]` 崩溃；收尾物理清理 | `TypeError` 崩溃 → **87 passed / 0 failed** |
+| `e2e_tax_test.py` | 造数前 + 收尾后各按固定键物理清理残留 | ⚠️ → **PASS ✅** |
+
+**零生产代码改动**：`git diff --name-only` 仅 3 个 `.py` 测试文件。
+
+### 二、实测与推算（严格区分）
+
+**实测（均为本机实跑，非推算）**：
+
+- 改造前基线复现：`e2e_p9_3_test.py` → **12 passed / 2 failed**（与 R3 记载一致）。
+- 改造后：p9_3 **20/20**、p9_6 **87/87**、tax **PASS ✅**；三者**连跑 2 轮结果完全一致**（幂等）。
+- **拒绝分支逐条取证**（确认断言命中正确校验点，不是碰巧通过）：
+  - 假路径 → `附件文件不存在或尚未上传完成，请重新上传`（文件存在性校验）
+  - >10MB 真实文件 → `文件大小超过限制（最大 10MB，实际 11MB）`（服务端真实字节数校验）
+- **唯一键结构取证**：`SHOW CREATE TABLE` → `uk_tax_triple (tax_id_number, tax_period, tax_type)`
+  **不含 `is_deleted`**；`uk_land_no (plot_number)` 同理。
+- **字符集陷阱取证**：`docker exec mysql` 客户端默认 latin1，中文 `LIKE` **静默命中 0 行**
+  （实测 latin1=0 行 vs utf8mb4=6 行）→ 清理语句「执行成功、实际一行没删」。
+- 残留终态：tax/land/attachment 三表 E2E 键 **0 行**；磁盘 `p93_*` **0 个**。
+
+**推算（未直接实测，已标注）**：回收站 `purge` 不删业务行 → land 业务行以 `is_deleted=0` 存活并占位
+——由 `RecycleServiceImpl:135-143` 源码（只调 `hardDeleteByRecycleId` 删快照）+ 实测残留行
+`id=1549 is_deleted=0` 共同佐证。
+
+### 三、关键判定（避免误改生产代码）
+
+**F-1/F-2 是「用例造数不幂等」，不是产品缺陷。**
+`RecycleServiceImpl:102` 注释明写「Restore by flipping is_deleted back to 0 on the existing row
+(preserves original ID, **avoids unique key conflicts**)」——回收站「删除→恢复」依赖**同一行**翻转
+`is_deleted`，故唯一键**必须**跨软删保持唯一。若误判为缺陷去改唯一键（含 `is_deleted`），
+会直接破坏回收站恢复语义。**处置只在用例侧：造数前 + 收尾后物理清理固定键。**
+
+**F-3 是工具陷阱**：`docker exec mysql` 未指定 `--default-character-set=utf8mb4` 时中文条件静默失效。
+所有 purge 调用已显式加该参数。
+
+### 四、验收汇总（§5.3 回归门禁 · 全绿）
+
+| 脚本 | 结果 |
+|---|---|
+| `e2e_p11_1_cas.py` | 13/13 PASS |
+| `e2e_p11_1b_add_guard.py` | 8/8 PASS |
+| `e2e_p11_2_perf.py` | 8/8 PASS |
+| `e2e_p11_3_security.py` | 10/10 PASS |
+| `e2e_p9_1_test.py` | 18/18 |
+| `e2e_p9_2_test.py` | 18/18 |
+| `e2e_p9_3_test.py` | **20/20** |
+| `e2e_p9_4_test.py` | 21/21 |
+| `e2e_p9_test.py` | **87 passed / 0 failed** |
+| `e2e_tax_test.py` | **PASS ✅**（由 ⚠️ 转 PASS） |
+| `e2e_p4_audit_test.py` | 16/16 |
+| `e2e_p5fix_test.py` | 23/23 |
+| `e2e_p7_test.py` | 17 PASS / 0 FAIL |
+| `e2e_p10_selfcheck.py` | 18 PASS + 1 SKIP + 0 FAIL |
+| `e2e_idor_test.py` | RESULT: PASS |
+| `e2e_{invest,construct,land,audit,notice}_test.py` | 全 PASS |
+| `mvn -o -pl ruoyi-admin -am test` | **Tests run: 24, Failures: 0, Errors: 0** / BUILD SUCCESS |
+
+### 五、遗留
+
+1. **`e2e_land_test.py` 造的软删行仍在库**（`plot_name LIKE 'E2E%地块%'`，is_deleted=1）：
+   其 `plot_number` 由服务端 `max(plot_number)+1` 生成（`LandTransferMapper.xml:199-200`），
+   **不撞唯一键**，不影响幂等，故本批未动——属 P3-3 演示数据清理范畴（批次 3-I）。
+2. `citms_tax_data` 仍有 1 行 `tax_id_number='91110108MA01A99999'`（is_deleted=0）：
+   系**历史验收探针数据**（R3 §3.4 记录其原为「验收探针企业」），非本批产生，本批未动。
+3. 批次 1（P0-1 权限驱动化 / P0-2 审核态防伪）待另开会话。
+4. `feature/r2-fix` 未合 master（需用户指示）。

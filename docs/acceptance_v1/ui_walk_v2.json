@@ -1,0 +1,53 @@
+{
+  "steps": [
+    {
+      "type": "net",
+      "url": "/login",
+      "status": 200,
+      "body": "<!DOCTYPE html>\n<html lang=\"zh-CN\">\n  <head>\n    <script type=\"module\" src=\"/@vite/client\"></script>\n\n    <meta charset=\"UTF-8\" />\n    <link rel=\"icon\" href=\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏛️</text></svg>\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <title>CitmsSystemManager</ti"
+    },
+    {
+      "type": "net",
+      "url": "/src/views/login/index.vue",
+      "status": 200,
+      "body": "import { createHotContext as __vite__createHotContext } from \"/@vite/client\";import.meta.hot = __vite__createHotContext(\"/src/views/login/index.vue\");import { ref, reactive } from \"/node_modules/.vite/deps/vue.js?v=a9aba362\"\nimport { useRouter } from \"/node_modules/.vite/deps/vue-router.js?v=a9aba362\"\nimport { User, Lock, Picture } from \"/node_modules/.vite/deps/@element-plus_icons-vue.js?v=a9aba3"
+    },
+    {
+      "type": "net",
+      "url": "/src/api/login.js",
+      "status": 200,
+      "body": "import request from \"/src/utils/request.js\"\nimport { API_BASE } from \"/src/config/constants.js\"\n\n// 验证码图片地址（直接由 <img> 加载，经 Vite 代理，会话 Cookie 随之建立）\nexport function captchaImageUrl() {\n  return `${API_BASE}/captcha/captchaImage?type=math&_t=${Date.now()}`\n}\n\n// 登录：RuoYi Shiro 会话认证（无 JWT）\nexport function login(data) {\n  return request({\n    url: '/login',\n    method: 'post',\n    data: {\n      usernam"
+    },
+    {
+      "type": "net",
+      "url": "/src/views/login/index.vue?vue&type=style&index=0&scoped=2bf2fc29&lang.css",
+      "status": 200,
+      "body": "import { createHotContext as __vite__createHotContext } from \"/@vite/client\";import.meta.hot = __vite__createHotContext(\"/src/views/login/index.vue?vue&type=style&index=0&scoped=2bf2fc29&lang.css\");import { updateStyle as __vite__updateStyle, removeStyle as __vite__removeStyle } from \"/@vite/client\"\nconst __vite__id = \"/Users/macbook/WorkBuddy/2026-08-27-10-52-31/citms-ui/src/views/login/index.vue"
+    },
+    {
+      "type": "net",
+      "url": "/dev-api/login",
+      "status": 200,
+      "body": "{\"msg\":\"操作成功\",\"code\":0}"
+    }
+  ],
+  "afterLoginUrl": "http://127.0.0.1:5173/403",
+  "dashboard": {
+    "kpiTitles": [],
+    "kpiValues": [],
+    "filterLabels": [],
+    "enterpriseOptions": []
+  },
+  "招商引资": {
+    "found": false
+  },
+  "数据统计": {
+    "found": false
+  },
+  "土地出让": {
+    "found": false
+  },
+  "回收站": {
+    "found": false
+  }
+}

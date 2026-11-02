@@ -97,6 +97,53 @@ def find_row(rows, key, value):
             return r
     return None
 
+
+# ---------- 残留清理 ----------
+# citms_tax_data 的唯一键 uk_tax_triple = (tax_id_number, tax_period, tax_type)
+# **不含 is_deleted**，而业务删除是逻辑删除 → 本用例上一轮造的固定三元组
+# (91110108MA01A99999, 2026-09, VAT) 即使被删仍永久占位 → 下一轮造数必然
+# Duplicate entry → tax=None → 后续 row["id"] 抛 TypeError，整个用例崩。
+# 这是**用例造数不幂等**（唯一键跨软删保持唯一是刻意设计，回收站靠翻转
+# is_deleted 恢复，见 RecycleServiceImpl:102），故按固定键物理清理残留。
+def purge_e2e_tax_rows():
+    try:
+        import subprocess
+        subprocess.run(["docker", "exec", "citms-mysql", "mysql", "-uroot", "-ppassword",
+                        "-D", "ry", "-e",
+                        "DELETE FROM citms_tax_data WHERE tax_id_number='91110108MA01A99999' "
+                        "AND tax_period='2026-09' AND tax_type='VAT'"],
+                       capture_output=True, text=True, timeout=60)
+    except Exception as e:
+        print(f"  ⚠️ 残留清理失败: {e}")
+
+
+def purge_e2e_land_rows():
+    """物理清理本用例造的 land 行。
+
+    两个叠加原因导致 land 造数不幂等：
+    ① uk_land_no(plot_number) 不含 is_deleted，而业务删除是逻辑删除；
+    ② 回收站 purge（RecycleServiceImpl:135-143）只硬删「回收站快照行」，
+       **不删业务行** —— 故本用例跑完后 land 业务行仍以 is_deleted=0 存活，
+       plot_number 永久占位，下一轮必然撞唯一键。
+    另：原用例 plot_number 只取到分钟（TS[:4]=HHMM），同一分钟内重跑必撞。
+    清理条件按 plot_name 前缀（本用例专属），不触碰任何业务/演示数据。
+    """
+    try:
+        import subprocess
+        # ⚠️ 必须显式指定 --default-character-set=utf8mb4：docker exec 的 mysql
+        # 客户端默认连接字符集是 latin1，用中文 LIKE 会**静默匹配 0 行**
+        # （实测：latin1 命中 0 行 vs utf8mb4 命中 6 行），清理会悄悄失效。
+        subprocess.run(["docker", "exec", "citms-mysql", "mysql", "-uroot", "-ppassword",
+                        "--default-character-set=utf8mb4", "-D", "ry", "-e",
+                        "DELETE FROM citms_land_transfer WHERE plot_name LIKE 'P9回归地块%'"],
+                       capture_output=True, text=True, timeout=60)
+    except Exception as e:
+        print(f"  ⚠️ land 残留清理失败: {e}")
+
+
+purge_e2e_tax_rows()
+purge_e2e_land_rows()
+
 print("=" * 60)
 print("P9-6 全量 E2E 回归（公告/消息/附件/回收站）")
 print("=" * 60)
@@ -259,7 +306,7 @@ tax = add_and_find("/citms/tax", {
     "taxAmount": "88.88", "taxYear": "2026", "taxMonth": "9",
     "_findkey": "enterpriseName", "_findval": f"P9回归企业{TS}"})
 land = add_and_find("/citms/land", {
-    "plotName": f"P9回归地块{TS}", "plotNumber": f"TD{time.strftime('%Y%m%d')}{TS[:4]}",
+    "plotName": f"P9回归地块{TS}", "plotNumber": f"TD{time.strftime('%Y%m%d%H%M%S')}{os.getpid() % 1000:03d}",
     "landNature": "INDUSTRIAL", "supplyMethod": "LISTING",
     "landLocation": "P9回归路", "landArea": "10.5", "transferee": "P9回归受让方",
     "transactionPrice": "100", "paidAmount": "100", "transferStatus": "COMPLETED",
@@ -274,11 +321,20 @@ check("audit baseline fetched", isinstance(audit_before, int), f"n={audit_before
 
 bins = {}
 for name, prefix, row in (("invest", "/citms/invest", inv), ("tax", "/citms/tax", tax), ("land", "/citms/land", land)):
+    if row is None:
+        # 造数失败（残留/唯一键冲突等）时不可继续 —— 跳过本项，
+        # 避免 row["id"] 抛 TypeError 让整个用例崩在无意义的栈上。
+        check(f"{name} remove code=0", False, f"{name} 行未创建（造数失败），跳过删除")
+        bins[name] = None
+        continue
     st, j = s_adm.post(prefix + "/remove", {"ids": str(row["id"])})
     check(f"{name} remove code=0", j.get("code") == 0, str(j)[:200])
 
 st, j = s_adm.get("/citms/recycle/list?pageNum=1&pageSize=50&restoreStatus=RESTORABLE")
 for name, row in (("invest", inv), ("tax", tax), ("land", land)):
+    if row is None:
+        bins[name] = None
+        continue
     b = find_row(j.get("rows", []), "businessId", row["id"])
     bins[name] = b
     check(f"{name} snapshot visible in recycle bin", b is not None and b.get("restoreStatus") == "RESTORABLE",
@@ -336,6 +392,12 @@ check("purged rows gone from recycle list", len(leftover) == 0, f"left={len(left
 # 权限：viewer1 no recycle access
 st, j = s_vwr.get("/citms/recycle/list?pageNum=1&pageSize=10")
 check("viewer1 recycle list denied", j.get("code") not in (0, None) or st in (401, 403), f"status={st} code={j.get('code')}")
+
+# 收尾物理清理税务/土地行：uk_tax_triple / uk_land_no 均不含 is_deleted，
+# 且回收站 purge 只删快照不删业务行 → 逻辑删除的行仍永久占位，
+# 下一轮造数必然撞唯一键 → 用例必须可重复执行。
+purge_e2e_tax_rows()
+purge_e2e_land_rows()
 
 # ─────────────────────────── summary ───────────────────────────
 print(f"\n{'=' * 60}")

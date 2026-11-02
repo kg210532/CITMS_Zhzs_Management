@@ -104,3 +104,6 @@ __pycache__/
 
 # CDP 探针测试副本（正式交付物为 docs/P10-4_cdp_probe.cjs，根目录副本不入库）
 citms-ui/cdp_probe.cjs
+
+# 后端运行日志的轮转副本（*.log 已覆盖，但 .log.N 这类轮转名未覆盖）
+*.log.[0-9]
