@@ -197,9 +197,10 @@
           </el-col>
           <el-col :span="12">
             <el-form-item label="审核状态" prop="auditStatus">
-              <el-select v-model="form.auditStatus" placeholder="请选择" style="width:100%">
-                <el-option v-for="d in citms_audit_status" :key="d.value" :label="d.label" :value="d.value" />
-              </el-select>
+              <!-- R2 P0-2：审核态是流程态，只能由审核引擎改写，业务表单不得写入。
+                   原为可编辑下拉，前端可传 auditStatus=APPROVED 伪造「审核通过」。
+                   现改为只读展示：新增时固定显示「草稿」，编辑时显示库内当前值。 -->
+              <dict-tag type="citms_audit_status" :value="form.auditStatus" />
             </el-form-item>
           </el-col>
           <el-col :span="12">
@@ -350,8 +351,8 @@ const rules = {
   financePhone: [{ required: true, message: '财务电话不能为空', trigger: 'blur' }],
   generalContractorPerson: [{ required: true, message: '总承包负责人不能为空', trigger: 'blur' }],
   generalContractorProgress: [{ required: true, message: '形象进度不能为空', trigger: 'blur' }],
-  projectStatus: [{ required: true, message: '请选择项目状态', trigger: 'change' }],
-  auditStatus: [{ required: true, message: '请选择审核状态', trigger: 'change' }]
+  projectStatus: [{ required: true, message: '请选择项目状态', trigger: 'change' }]
+  // R2 P0-2：审核状态改为只读展示（表单不再写入审核态），故移除其必填校验
 }
 
 function getList() {
@@ -402,7 +403,11 @@ function submitForm() {
     if (!valid) return
     submitting.value = true
     const api = isEdit.value ? editInvest : addInvest
-    api({ ...form }).then(() => {
+    // R2 P0-2：审核态是流程态，只能由审核引擎改写 —— 前端提交时不再携带 auditStatus。
+    // （表单区已改为只读展示；服务端 AuditStatusGuard 亦会强制校验，双保险。）
+    const payload = { ...form }
+    delete payload.auditStatus
+    api(payload).then(() => {
       ElMessage.success(isEdit.value ? '修改成功' : '新增成功')
       dialogVisible.value = false
       getList()

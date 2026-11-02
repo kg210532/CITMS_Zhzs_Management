@@ -29,6 +29,7 @@ import com.ruoyi.citms.mapper.ConstructionProjectMapper;
 import com.ruoyi.citms.service.IConstructionProjectService;
 import com.ruoyi.citms.service.IInvestProjectService;
 import com.ruoyi.citms.service.IRecycleService;
+import com.ruoyi.citms.util.AuditStatusGuard;
 import com.ruoyi.citms.util.ExportLimits;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -129,10 +130,9 @@ public class ConstructionProjectServiceImpl implements IConstructionProjectServi
             // 建设项目默认「建设中」
             constructionProject.setProjectStatus("IN_PROGRESS");
         }
-        if (StringUtils.isEmpty(constructionProject.getAuditStatus()))
-        {
-            constructionProject.setAuditStatus("DRAFT");
-        }
+        // R2 P0-2：审核态是流程态，业务表单不得写入 —— 无条件置 DRAFT
+        // （原为「仅当为空才置 DRAFT」，前端可传 APPROVED 伪造审核通过）
+        constructionProject.setAuditStatus(AuditStatusGuard.applyOnInsert(constructionProject.getAuditStatus()));
         if (constructionProject.getIsCompleted() == null)
         {
             constructionProject.setIsCompleted(0);
@@ -151,6 +151,10 @@ public class ConstructionProjectServiceImpl implements IConstructionProjectServi
             throw new ServiceException("您没有该数据的权限，请联系管理员添加权限");
         }
         BeanUtils.copyProperties(constructionProject, existing, getNullPropertyNames(constructionProject));
+        // R2 P0-2：审核态是流程态，业务表单不得写入 ——
+        // 允许回写 DRAFT/REJECTED；传 APPROVED 则回退为库内真值（并记 warn 留痕）
+        existing.setAuditStatus(AuditStatusGuard.applyOnEdit(
+                constructionProject.getAuditStatus(), existing.getAuditStatus()));
         existing.setUpdateBy(ShiroUtils.getLoginName());
         existing.setUpdateTime(new Date());
         // 上报人/部门/编号/创建信息为系统归属字段，编辑时保持不变
@@ -244,10 +248,9 @@ public class ConstructionProjectServiceImpl implements IConstructionProjectServi
                 {
                     p.setProjectStatus("IN_PROGRESS");
                 }
-                if (StringUtils.isEmpty(p.getAuditStatus()))
-                {
-                    p.setAuditStatus("DRAFT");
-                }
+                // R2 P0-2：审核态是流程态，业务表单不得写入 —— 无条件置 DRAFT
+                // （原为「仅当为空才置 DRAFT」，前端可传 APPROVED 伪造审核通过）
+                p.setAuditStatus(AuditStatusGuard.applyOnInsert(p.getAuditStatus()));
 
                 ConstructionProject exist = constructionProjectMapper.selectConstructionProjectByCode(p.getProjectCode());
                 if (exist == null)

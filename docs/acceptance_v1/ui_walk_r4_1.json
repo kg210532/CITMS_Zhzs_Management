@@ -1,0 +1,147 @@
+{
+  "cases": {
+    "admin": {
+      "label": "若依超管 admin（此前落 403）",
+      "urlAfterLogin": "http://127.0.0.1:5173/citms/home",
+      "redirected403": false,
+      "menu": [
+        "综合治税",
+        "首页看板",
+        "信息上报",
+        "信息校对",
+        "审核管理",
+        "数据中心",
+        "通知公告",
+        "数据统计",
+        "系统管理"
+      ],
+      "menuCount": 9,
+      "roleLabel": [
+        "若依"
+      ],
+      "routes": {
+        "/citms/home": {
+          "url": "http://127.0.0.1:5173/citms/home",
+          "is403": false,
+          "is404": false
+        },
+        "/citms/invest/report": {
+          "url": "http://127.0.0.1:5173/citms/invest/report",
+          "is403": false,
+          "is404": false
+        },
+        "/citms/datacenter/invest": {
+          "url": "http://127.0.0.1:5173/citms/datacenter/invest",
+          "is403": false,
+          "is404": false
+        }
+      }
+    },
+    "admin_citms": {
+      "label": "演示账号 admin_citms（回归）",
+      "urlAfterLogin": "http://127.0.0.1:5173/citms/home",
+      "redirected403": false,
+      "menu": [
+        "综合治税",
+        "首页看板",
+        "信息上报",
+        "信息校对",
+        "审核管理",
+        "数据中心",
+        "通知公告",
+        "数据统计",
+        "系统管理"
+      ],
+      "menuCount": 9,
+      "roleLabel": [
+        "系统管理员"
+      ],
+      "routes": {
+        "/citms/home": {
+          "url": "http://127.0.0.1:5173/citms/home",
+          "is403": false,
+          "is404": false
+        },
+        "/citms/invest/report": {
+          "url": "http://127.0.0.1:5173/citms/invest/report",
+          "is403": false,
+          "is404": false
+        },
+        "/citms/datacenter/invest": {
+          "url": "http://127.0.0.1:5173/citms/datacenter/invest",
+          "is403": false,
+          "is404": false
+        }
+      }
+    },
+    "reporter1": {
+      "label": "演示账号 reporter1（回归）",
+      "urlAfterLogin": "http://127.0.0.1:5173/citms/home",
+      "redirected403": false,
+      "menu": [
+        "综合治税",
+        "首页看板",
+        "信息上报",
+        "审核管理",
+        "数据中心",
+        "通知公告"
+      ],
+      "menuCount": 6,
+      "roleLabel": [
+        "信息上报员"
+      ],
+      "routes": {
+        "/citms/home": {
+          "url": "http://127.0.0.1:5173/citms/home",
+          "is403": false,
+          "is404": false
+        },
+        "/citms/invest/report": {
+          "url": "http://127.0.0.1:5173/citms/invest/report",
+          "is403": false,
+          "is404": false
+        },
+        "/citms/datacenter/invest": {
+          "url": "http://127.0.0.1:5173/citms/datacenter/invest",
+          "is403": false,
+          "is404": false
+        }
+      }
+    },
+    "viewer1": {
+      "label": "演示账号 viewer1（回归）",
+      "urlAfterLogin": "http://127.0.0.1:5173/citms/home",
+      "redirected403": false,
+      "menu": [
+        "综合治税",
+        "首页看板",
+        "信息上报",
+        "审核管理",
+        "数据中心",
+        "通知公告",
+        "数据统计"
+      ],
+      "menuCount": 7,
+      "roleLabel": [
+        "只读访客"
+      ],
+      "routes": {
+        "/citms/home": {
+          "url": "http://127.0.0.1:5173/citms/home",
+          "is403": false,
+          "is404": false
+        },
+        "/citms/invest/report": {
+          "url": "http://127.0.0.1:5173/citms/invest/report",
+          "is403": false,
+          "is404": false
+        },
+        "/citms/datacenter/invest": {
+          "url": "http://127.0.0.1:5173/citms/datacenter/invest",
+          "is403": false,
+          "is404": false
+        }
+      }
+    }
+  }
+}

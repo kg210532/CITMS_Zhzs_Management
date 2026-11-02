@@ -28,6 +28,7 @@ import com.ruoyi.citms.mapper.InvestProjectMapper;
 import com.ruoyi.citms.service.IAttachmentService;
 import com.ruoyi.citms.service.IInvestProjectService;
 import com.ruoyi.citms.service.IRecycleService;
+import com.ruoyi.citms.util.AuditStatusGuard;
 import com.ruoyi.citms.util.ExportLimits;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -128,10 +129,9 @@ public class InvestProjectServiceImpl implements IInvestProjectService
         {
             investProject.setProjectStatus("IN_TALK");
         }
-        if (StringUtils.isEmpty(investProject.getAuditStatus()))
-        {
-            investProject.setAuditStatus("DRAFT");
-        }
+        // R2 P0-2：审核态是流程态，业务表单不得写入 —— 无条件置 DRAFT
+        // （原为「仅当为空才置 DRAFT」，前端可传 APPROVED 伪造审核通过）
+        investProject.setAuditStatus(AuditStatusGuard.applyOnInsert(investProject.getAuditStatus()));
         if (investProject.getIsCompleted() == null)
         {
             investProject.setIsCompleted(0);
@@ -155,6 +155,10 @@ public class InvestProjectServiceImpl implements IInvestProjectService
         }
         // 仅用入参中的非空字段覆盖，避免部分更新把其他列置空
         BeanUtils.copyProperties(investProject, existing, getNullPropertyNames(investProject));
+        // R2 P0-2：审核态是流程态，业务表单不得写入 ——
+        // 允许回写 DRAFT/REJECTED；传 APPROVED 则回退为库内真值（并记 warn 留痕）
+        existing.setAuditStatus(AuditStatusGuard.applyOnEdit(
+                investProject.getAuditStatus(), existing.getAuditStatus()));
         existing.setUpdateBy(ShiroUtils.getLoginName());
         existing.setUpdateTime(new Date());
         // 上报人/部门/编号/创建信息为系统归属字段，编辑时保持不变
@@ -262,10 +266,9 @@ public class InvestProjectServiceImpl implements IInvestProjectService
                 {
                     p.setProjectStatus("IN_TALK");
                 }
-                if (StringUtils.isEmpty(p.getAuditStatus()))
-                {
-                    p.setAuditStatus("DRAFT");
-                }
+                // R2 P0-2：审核态是流程态，业务表单不得写入 —— 无条件置 DRAFT
+                // （原为「仅当为空才置 DRAFT」，前端可传 APPROVED 伪造审核通过）
+                p.setAuditStatus(AuditStatusGuard.applyOnInsert(p.getAuditStatus()));
 
                 InvestProject exist = investProjectMapper.selectInvestmentProjectByCode(p.getProjectCode());
                 if (exist == null)

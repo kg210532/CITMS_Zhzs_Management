@@ -1937,3 +1937,68 @@ v1.0-P10-integration-demo-selfcheck  ← HEAD
    系**历史验收探针数据**（R3 §3.4 记录其原为「验收探针企业」），非本批产生，本批未动。
 3. 批次 1（P0-1 权限驱动化 / P0-2 审核态防伪）待另开会话。
 4. `feature/r2-fix` 未合 master（需用户指示）。
+
+---
+
+## 2026-11-02 R2 验收修复 · 批次 1（1-A P0-1 权限后端驱动 + 1-B P0-2 审核态防伪）
+
+### 一、做了什么
+
+**批次 1 = 两个 P0 阻断项**，分支 `feature/r2-fix`（接批次 0 的 `01c79f9`）。
+
+**1-A（P0-1）前端权限改为后端驱动** —— **后端一行未改**（`/citms/user/info`、`/citms/menu/nav` 实测本就正常，前端从「零调用」改为调用）：
+
+| 文件 | 改动 |
+|---|---|
+| `citms-ui/src/api/user.js`（新建） | `getUserInfo()` / `getMenuNav()` |
+| `citms-ui/src/store/user.js` | state 增 `permissions:Set` / `adminFlag` / `backendRoleKey`；`hasPermi` 改**三段判定**：① `adminFlag`→全放行 ② `permissions` 非空→以后端为准 ③ 后端未就绪→回落 `ROLE_PERMS`；新增 `loadPermissions()`（含 catch 降级） |
+| `citms-ui/src/main.js` | bootstrap 改**异步**：先 await 权限 → 再注册动态路由 → 再 `app.use(router)`（红线顺序不变） |
+| `citms-ui/src/config/accounts.js` | 降级为「兜底 + 顶栏展示」双用途 |
+| `citms-ui/src/config/menu.js` | **对齐后端 `sys_menu.perms`**：menu_id=2003 原 `citms:invest:report` → 实为 `citms:invest:list` |
+| `citms-ui/src/router/index.js` | **未改**（守卫接口不变，只换判定来源） |
+
+**1-B（P0-2）服务端强制忽略前端传入的 audit_status**：
+
+| 文件 | 改动 |
+|---|---|
+| `com/ruoyi/citms/util/AuditStatusGuard.java`（新建） | `applyOnInsert` → 无条件 DRAFT；`applyOnEdit(incoming, currentInDb)` → 放行 DRAFT/REJECTED，APPROVED/非法值 → **回退库内真值** + `log.warn` 留痕 |
+| 4 个 `*ServiceImpl` | **12 处**（非计划说的 8 处）：新增入口 + 导入入口（循环变量 `p`）+ **编辑入口**（`copyProperties` 之后） |
+| `citms-ui/src/views/invest/report.vue` | 表单区审核态下拉 → 只读 `dict-tag`；移除其必填校验；提交前 `delete payload.auditStatus` |
+| `AuditStatusGuardTest.java`（新建） | 9 例单测 |
+
+### 二、实测与推算（严格区分）
+
+**实测**：
+
+- **浏览器实测（Playwright + Edge headless，4 账号）**：`admin` → `/citms/home`、**不落 403**、菜单 9 项、顶栏「若依」；`admin_citms` 9 项；`reporter1` 6 项；`viewer1` 7 项。
+- **e2e 实测（`e2e_r4_2_audit_status.py`，36 项全绿）**：4 模块 × (新增伪造→DRAFT / 编辑伪造→保持原值 / 编辑写回 DRAFT→DRAFT) = 12 项；审核链路 4 项；1-A 权限 12 项。
+- **反证 1（后端）**：`git stash` 回退 4 个 service → 重跑 → 4 个模块「新增伪造 APPROVED→落库 DRAFT」**全部变红**（落库=`APPROVED`）→ 恢复复绿。
+- **反证 2（前端）**：回退前端改造 → 超管 `admin` **落 `/403`、菜单 0 项**（复现 R2 报告原始症状），其余 3 账号不受影响 → 恢复复绿。
+- **反证 3（admin 分支必要性）**：临时禁用 `adminFlag` 全放行 → 超管立即回落 `/403`、菜单 0（因其 permissions 仅 13 项，缺 `home:view`/`dc:*`/`stat:*`）→ 恢复复绿。
+- 残留终态：4 业务表 + `sys_user` 的 E2E 键 **0 行**。
+
+**推算（已标注）**：`/citms/user/info` 的 `roles` 数组对 `admin_citms` 返回**全部 8 个角色** —— 由实测输出 + `roleService.selectRolesByUserId` 源码路径共同佐证，**具体成因未深挖**（不在本批次范围）。
+
+### 三、关键判定
+
+- **编辑入口是计划未列出的第 3 类落点**：编辑路径用 `BeanUtils.copyProperties` 把入参非空字段覆盖到库内实体 → 前端传 `auditStatus=APPROVED` 会**直接覆盖库内值**。不改则编辑路径仍可伪造。
+- **编辑遇 APPROVED 必须「回退为库内真值」而非「一律置 DRAFT」**：后者会让上报人每次编辑都把已审核通过的数据打回待审 = 撤销审核结论。
+- **`admin:true` 全放行分支是必需的**：超管 permissions 仅 13 项（缺 `citms:recycle:restore`/`home:view`/`dc:*`/`stat:*`），只查集合会让超管比改造前更糟（反证 3 实测）。
+- **`/citms/menu/nav` 不能用来判权限**：对 `admin` 与 `admin_citms` 返回**相同的 27 叶菜单**（超管取全表）→ 前端仍读静态 `config/menu.js`，用 `hasPermi` 过滤。
+
+### 四、验收汇总（§5.3 回归门禁 · 21 个 e2e 全绿 + 单测）
+
+`e2e_r4_2` 36/36｜p11_1_cas 13/13｜p11_1b 8/8｜p11_2 8/8｜p11_3 10/10｜p9_1 18/18｜p9_2 18/18｜
+p9_3 20/20｜p9_4 21/21｜p9_6 87/87｜tax PASS｜p4_audit 16/16｜p5fix 23/23｜p7 17/17｜
+p10_selfcheck 18+1SKIP｜idor PASS｜invest/construct/land/audit/notice 全 PASS｜
+`mvn -o -pl ruoyi-admin -am test` **33/33 BUILD SUCCESS**（24 原有 + 9 新增）。
+
+### 五、遗留 / 新坑位
+
+1. **表名坑**：`citms_investment_project`（**不是** `citms_invest_project`）。
+2. **口令坑**：RuoYi 口令 = `md5(loginName + password + salt)`（`SysPasswordService:81-84`）——hash 含 loginName，**不能复制别人的 hash**。
+3. `citms_audit_record` 的 `apply_reason`/`apply_type` 为 NOT NULL，缺任一则 INSERT 失败（事务回滚、审核单不落库）。
+4. **审核链路必须 `applyType=UPDATE`**：`AuditServiceImpl:393-399`（P11-1b）明确 ADD 类审核通过不写回主表、暂不支持通过 —— ADD 类被拒是**既有设计**，非本次引入。
+5. **写回验证须用 `AuditFieldRegistry` 白名单内字段**（招商含 `companyName`；`financePerson` 不在白名单故不会被写回）。
+6. **`viewer1` 菜单仍含「数据统计」**：因其后端 `sys_role_menu` 确实授了 stat 位 —— 收回属**批次 2 P1-8**（前后端同改）。
+7. **沙箱纪律**：后端 JVM 与 vite 进程**跨 Bash 命令会被回收** → 「启动+等待+测试」必须在**同一条 Bash 命令**内完成。

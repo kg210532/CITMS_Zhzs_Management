@@ -36,6 +36,7 @@ import com.ruoyi.citms.domain.LandTransfer;
 import com.ruoyi.citms.mapper.LandTransferMapper;
 import com.ruoyi.citms.service.ILandTransferService;
 import com.ruoyi.citms.service.IRecycleService;
+import com.ruoyi.citms.util.AuditStatusGuard;
 import com.ruoyi.citms.util.ExportLimits;
 import com.github.pagehelper.PageHelper;
 import org.slf4j.Logger;
@@ -148,10 +149,9 @@ public class LandTransferServiceImpl implements ILandTransferService
         {
             landTransfer.setPaymentStatus("UNPAID");
         }
-        if (StringUtils.isEmpty(landTransfer.getAuditStatus()))
-        {
-            landTransfer.setAuditStatus("DRAFT");
-        }
+        // R2 P0-2：审核态是流程态，业务表单不得写入 —— 无条件置 DRAFT
+        // （原为「仅当为空才置 DRAFT」，前端可传 APPROVED 伪造审核通过）
+        landTransfer.setAuditStatus(AuditStatusGuard.applyOnInsert(landTransfer.getAuditStatus()));
         return landTransferMapper.insertLandTransfer(landTransfer);
     }
 
@@ -166,6 +166,10 @@ public class LandTransferServiceImpl implements ILandTransferService
             throw new ServiceException("您没有该数据的权限，请联系管理员添加权限");
         }
         BeanUtils.copyProperties(landTransfer, existing, getNullPropertyNames(landTransfer));
+        // R2 P0-2：审核态是流程态，业务表单不得写入 ——
+        // 允许回写 DRAFT/REJECTED；传 APPROVED 则回退为库内真值（并记 warn 留痕）
+        existing.setAuditStatus(AuditStatusGuard.applyOnEdit(
+                landTransfer.getAuditStatus(), existing.getAuditStatus()));
         existing.setUpdateBy(ShiroUtils.getLoginName());
         existing.setUpdateTime(new Date());
         // 上报人/部门/编号/创建信息为系统归属字段，编辑时保持不变
@@ -262,10 +266,9 @@ public class LandTransferServiceImpl implements ILandTransferService
                 {
                     p.setPaymentStatus("UNPAID");
                 }
-                if (StringUtils.isEmpty(p.getAuditStatus()))
-                {
-                    p.setAuditStatus("DRAFT");
-                }
+                // R2 P0-2：审核态是流程态，业务表单不得写入 —— 无条件置 DRAFT
+                // （原为「仅当为空才置 DRAFT」，前端可传 APPROVED 伪造审核通过）
+                p.setAuditStatus(AuditStatusGuard.applyOnInsert(p.getAuditStatus()));
 
                 LandTransfer exist = landTransferMapper.selectLandTransferByPlotNumber(p.getPlotNumber());
                 if (exist == null)

@@ -27,7 +27,10 @@ const MENU_TREE = [
         icon: 'EditPen',
         type: 'M',
         children: [
-          { id: 2003, name: '招商引资项目', path: '/citms/invest/report', icon: 'Flag', type: 'C', perms: 'citms:invest:report', view: 'InvestReport' },
+          // R2 P0-1：perms 与后端 sys_menu.perms 对齐（原写 citms:invest:report，
+          //   后端 menu_id=2003 实为 citms:invest:list —— 权限改由后端驱动后，
+          //   若前端 meta.perms 与后端授权位不一致，路由守卫会用错权限位判定）
+          { id: 2003, name: '招商引资项目', path: '/citms/invest/report', icon: 'Flag', type: 'C', perms: 'citms:invest:list', view: 'InvestReport' },
           { id: 2004, name: '建设项目', path: '/citms/construct/report', icon: 'OfficeBuilding', type: 'C', perms: 'citms:construct:list', view: 'ConstructReport' },
           { id: 2005, name: '土地出让', path: '/citms/land/report', icon: 'MapLocation', type: 'C', perms: 'citms:land:list', view: 'LandReport' },
           { id: 2006, name: '税务数据', path: '/citms/tax/report', icon: 'Money', type: 'C', perms: 'citms:tax:list', view: 'TaxReport' }

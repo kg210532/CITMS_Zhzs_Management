@@ -35,6 +35,7 @@ import com.ruoyi.citms.domain.TaxData;
 import com.ruoyi.citms.mapper.TaxDataMapper;
 import com.ruoyi.citms.service.ITaxDataService;
 import com.ruoyi.citms.service.IRecycleService;
+import com.ruoyi.citms.util.AuditStatusGuard;
 import com.ruoyi.citms.util.ExportLimits;
 import com.github.pagehelper.PageHelper;
 import org.slf4j.Logger;
@@ -126,10 +127,9 @@ public class TaxDataServiceImpl implements ITaxDataService
         {
             taxData.setTaxId(UUID.randomUUID().toString().replace("-", ""));
         }
-        if (StringUtils.isEmpty(taxData.getAuditStatus()))
-        {
-            taxData.setAuditStatus("DRAFT");
-        }
+        // R2 P0-2：审核态是流程态，业务表单不得写入 —— 无条件置 DRAFT
+        // （原为「仅当为空才置 DRAFT」，前端可传 APPROVED 伪造审核通过）
+        taxData.setAuditStatus(AuditStatusGuard.applyOnInsert(taxData.getAuditStatus()));
         return taxDataMapper.insertTaxData(taxData);
     }
 
@@ -145,6 +145,10 @@ public class TaxDataServiceImpl implements ITaxDataService
         }
         // 仅用入参中的非空字段覆盖，避免部分更新把其他列置空
         BeanUtils.copyProperties(taxData, existing, getNullPropertyNames(taxData));
+        // R2 P0-2：审核态是流程态，业务表单不得写入 ——
+        // 允许回写 DRAFT/REJECTED；传 APPROVED 则回退为库内真值（并记 warn 留痕）
+        existing.setAuditStatus(AuditStatusGuard.applyOnEdit(
+                taxData.getAuditStatus(), existing.getAuditStatus()));
         existing.setUpdateBy(ShiroUtils.getLoginName());
         existing.setUpdateTime(new Date());
         // 上报人/部门/编号/创建信息为系统归属字段，编辑时保持不变
@@ -233,10 +237,9 @@ public class TaxDataServiceImpl implements ITaxDataService
                 {
                     p.setIsDeleted(0);
                 }
-                if (StringUtils.isEmpty(p.getAuditStatus()))
-                {
-                    p.setAuditStatus("DRAFT");
-                }
+                // R2 P0-2：审核态是流程态，业务表单不得写入 —— 无条件置 DRAFT
+                // （原为「仅当为空才置 DRAFT」，前端可传 APPROVED 伪造审核通过）
+                p.setAuditStatus(AuditStatusGuard.applyOnInsert(p.getAuditStatus()));
 
                 // 三元组去重：纳税人识别号 + 税款所属期 + 税种（uk_tax_triple，D-05）
                 TaxData exist = taxDataMapper.selectTaxDataByTriple(p.getTaxIdNumber(), p.getTaxPeriod(), p.getTaxType());
