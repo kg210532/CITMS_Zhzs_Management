@@ -2002,3 +2002,82 @@ p10_selfcheck 18+1SKIP｜idor PASS｜invest/construct/land/audit/notice 全 PASS
 5. **写回验证须用 `AuditFieldRegistry` 白名单内字段**（招商含 `companyName`；`financePerson` 不在白名单故不会被写回）。
 6. **`viewer1` 菜单仍含「数据统计」**：因其后端 `sys_role_menu` 确实授了 stat 位 —— 收回属**批次 2 P1-8**（前后端同改）。
 7. **沙箱纪律**：后端 JVM 与 vite 进程**跨 Bash 命令会被回收** → 「启动+等待+测试」必须在**同一条 Bash 命令**内完成。
+
+---
+
+## 2026-11-03 R2 验收修复 · 批次 2（2-A P1-7 + 2-B P1-8 + 2-C P1-4）
+
+### 一、做了什么
+
+**分支** `feature/r2-fix`（接批次 1 的 `a145ddb`）。
+
+**2-A【P1-7】删除操作独立权限位**
+
+| 文件 | 改动 |
+|---|---|
+| `sql/r4_01_delete_permissions.sql`（新建） | 4 个删除按钮菜单 **2109~2112**（父 2003/2004/2005/2006）；**仅授权 `citms_admin`**；defensive cleanup |
+| 4 个 Controller | `remove` 改挂 `@RequiresPermissions("citms:{module}:delete")` |
+| 4 个 `views/*/report.vue` | 删除按钮加 `v-if="canDelete"`（`userStore.hasPermi`） |
+| `config/accounts.js` | 兜底表 admin 块补 4 个 delete 位 |
+
+**2-B【P1-8】收回 viewer 统计权（前后端同改）**
+`sql/r4_02_viewer_perm_revoke.sql`（新建）：删 viewer 对 menu **2011/2018/2019/2020** 的授权，
+并防御性补回 analyst/leader 的 stat 位；前端 `accounts.js` 的 viewer 块删 3 个 `citms:stat:*`。
+
+**2-C【P1-4】tax_period 由年/月派生**
+新建 `com/ruoyi/citms/util/TaxPeriodResolver.java`；`TaxDataServiceImpl` 的**新增/编辑/导入**
+三条路径均派生；前端 `views/tax/report.vue` 表单区 taxPeriod 改只读回显。
+
+### 二、实测与推算（严格区分）
+
+**实测**：
+- e2e `e2e_r4_3_perm_scope.py` **45/45**（2-A 20 项 + 2-B 9 项 + 2-C 8 项 + 前置）。
+- **反证（2-A，最关键）**：回退 4 个 Controller → **12 条断言变红**，其中
+  `reporter1 删除自己数据 → code=0 操作成功` = **原缺陷的直接证据**。
+- **反证（2-B）**：把 viewer 授权加回 → 重新登录后 `/citms/stat/investKpi` 立刻 **200 有数据**。
+- 浏览器实测：viewer1 侧栏 **9→5 项**（「数据统计」「审核管理」消失）；admin_citms 删除按钮**可见**，
+  reporter1/viewer1/analyst1 **不可见**；税务表单 taxPeriod `disabled` 只读。
+- §5.3 回归门禁 **23 个 e2e 全绿**；`mvn -o test` **43/43**（24 原有 + 9 + 10）。
+
+**推算（已标注）**：无。
+
+### 三、关键判定与方法论修正
+
+1. 🔴 **首版 2-A 用例是「假绿」，已修正**：删除路径除权限位外还有 **@DataScope 越权守卫**。
+   首版让 reporter1 删 **admin_citms 造的**数据 → 拦它的是 DataScope 而非 delete 权限位，
+   **回退 Controller 后用例仍全绿**。修正为「reporter1 删**自己造的**数据」→ DataScope 放行，
+   唯一可能拦截者就是权限位 → 回退后 12 条变红。
+   **教训：验证权限位生效，必须让数据权限守卫放行，否则测的是另一个机制。**
+2. 🔴 **Shiro 授权是「会话级缓存」**：改 `sys_role_menu` 后**旧会话权限不变**，必须**重新登录**
+   才生效（反证时加回授权，旧会话仍 403，重新登录立刻 200）。对应技术方案 T-10。
+   → **改权限后验证必须新登录，否则会误判「改了没用」。**
+3. **delete 只授予 `citms_admin`**：PRD 4.2 无独立「删除」行，而「把关结论 D-04」明确
+   「删除按钮按 OP_DELETE 权限隐藏（**仅管理员**）」。
+4. **2-C 派生须在编辑的 `copyProperties` 之后、导入的三元组去重查询之前** —— 否则
+   前端值会覆盖派生结果 / 用未派生的 period 查重会漏判重复行。
+5. **号段修正**：`sys_menu` 最大 id 为 **2108**（非 R4 估的 2035）；表无 `status`/`path`/`component` 列。
+
+### 四、验收汇总（§5.3 门禁 · 23 个 e2e 全绿 + 单测）
+
+r4_2 36/36｜r4_3 45/45｜p11_1_cas 13/13｜p11_1b 8/8｜p11_2 8/8｜p11_3 10/10｜p9_1 18/18｜
+p9_2 18/18｜p9_3 20/20｜p9_4 21/21｜p9_6 87/87｜p4_audit 16/16｜p5fix 23/23｜p7 17/17｜
+p10_selfcheck 18+1SKIP｜idor PASS｜invest/construct/land/tax/audit/notice 全 PASS｜
+`mvn -o test` **43/43 BUILD SUCCESS**。
+
+### 五、连带适配（因权限变更而必须改的 7 个既有 e2e）
+
+`e2e_invest/construct/land/tax_test.py`、`e2e_p5fix_test.py` 的删除动作
+reporter1 → **admin_citms**（持 delete 位 + data_scope=1）；
+`e2e_p10_selfcheck.py:487` 同理；
+`e2e_audit_test.py`：viewer1 已无 audit:list → 新增 [1b] 段断言其列表**被拒**，
+且无权限角色的 Δ 期望按 0 判定。
+**audit / notice 的删除走各自原有 report 权限位，未拆，不动。**
+
+### 六、遗留
+
+1. **`citms_reporter` 仍持 2011（`citms:audit:list`）** —— PRD 4.2 审核管理对上报员为「-」，
+   属既有超授（与 P1-8 同类但角色不同），**本批次范围外**，建议下批次一并收回。
+2. **历史数据不订正**（按 R4 原定）：库内仍有 taxPeriod 与年/月不一致的记录，属数据治理另案。
+3. `sys_menu` 另有 `2107 附件读操作` 与 `2033` 同 perms（`citms:attachment:list`）—— 既有冗余，
+   不属本批次，未动。
+4. 批次 3 / 4 待后续会话（批次 4 仍等业务裁决 D-05/D-06/D-07/D-08/A-03/C-01）。

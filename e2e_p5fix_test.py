@@ -303,7 +303,7 @@ try:
     print("\n--- Cleanup ---")
     for mod, _, _, _, _ in modules:
         for rid in created[mod]:
-            module_remove(openers["reporter1"], mod, rid)
+            module_remove(openers["admin_citms"], mod, rid)
     for aid in created["att"]:
         api_attachment_remove(openers["reporter1"], aid)
     # 兜底：清掉 E2E_乐观锁_ 前缀残留 + 测试上传的附件

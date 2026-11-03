@@ -164,7 +164,9 @@ for u in roles:
 
 print("\n[7] reporter1 删除")
 if new_id:
-    st, code, msg = remove(openers["reporter1"], new_id)
+    # R2 P1-7：删除已拆为独立权限位 citms:land:delete 且仅授予系统管理员
+    #   （把关结论 D-04「删除仅管理员」）→ reporter1 已无删除权，改用 admin_citms
+    st, code, msg = remove(openers["admin_citms"], new_id)
     print(f"  删除 HTTP={st} code={code} msg={msg}")
 
 print("\n[8] 删除后 复核（应全部回到基线）")

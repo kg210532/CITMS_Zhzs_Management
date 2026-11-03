@@ -88,7 +88,8 @@
         <el-table-column label="操作" width="200" fixed="right" align="center">
           <template #default="{ row }">
             <el-button link type="primary" @click="handleEdit(row)">编辑</el-button>
-            <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
+            <!-- R2 P1-7：删除按独立权限位显示（把关结论 D-04：无 OP_DELETE 权限不显示） -->
+            <el-button v-if="canDelete" link type="danger" @click="handleDelete(row)">删除</el-button>
             <el-button link type="info" disabled title="功能建设中">上报</el-button>
           </template>
         </el-table-column>
@@ -196,7 +197,8 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
+import { useUserStore } from '@/store/user'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useDict } from '@/composables/useDict'
 import { listLand, getLand, addLand, editLand, removeLand, exportLand, importTemplate, importLand, downloadImportErrorReport } from '@/api/land'
@@ -205,6 +207,10 @@ import { saveBlobOrNotify } from '@/utils/download'
 const { citms_land_nature, citms_supply_method, citms_land_transfer_status, citms_payment_status, citms_audit_status } = useDict(
   'citms_land_nature', 'citms_supply_method', 'citms_land_transfer_status', 'citms_payment_status', 'citms_audit_status'
 )
+
+// R2 P1-7：删除按钮的可见性由后端权限位决定（citms:{module}:delete）
+const userStore = useUserStore()
+const canDelete = computed(() => userStore.hasPermi('citms:land:delete'))
 
 const loading = ref(false)
 const submitting = ref(false)

@@ -86,7 +86,9 @@ public class TaxDataController extends BaseController
     }
 
     /** 删除（逻辑删除） */
-    @RequiresPermissions("citms:tax:report")
+    // R2 P1-7：删除是独立操作，不再与「新增/编辑/导入/导出」共用 report 权限位
+    // （依据：把关结论 D-04「删除按钮按 OP_DELETE 权限隐藏（仅管理员）」）
+    @RequiresPermissions("citms:tax:delete")
     @Log(title = "税务数据", businessType = BusinessType.DELETE)
     @PostMapping("/remove")
     public AjaxResult remove(@RequestParam("ids") String ids)

@@ -484,7 +484,11 @@ def main():
     rows = sql_query("SELECT id FROM ry.citms_investment_project WHERE is_deleted=0 AND dept_id=2031 AND audit_status!='APPROVED' ORDER BY id LIMIT 1")
     if rows:
         target_id = int(rows[0]["id"])
-        st, j = jreq(op_rep, "POST", "/citms/invest/remove", {"ids": str(target_id)})
+        # R2 P1-7：删除已拆为独立权限位 citms:invest:delete，且按把关结论 D-04
+        #   「删除仅管理员」——reporter1 已无删除权（此前误用 op_rep 删除，
+        #   实际是被 @DataScope 放行 + report 权限位放行的旧行为）。
+        #   故此处改用 admin_citms 执行删除（持 delete 位 + data_scope=1）。
+        st, j = jreq(opers["admin_citms"], "POST", "/citms/invest/remove", {"ids": str(target_id)})
         del_ok = j.get("code") == 0
         # 回收站查询（admin 可见）
         st, j = jreq(opers["admin_citms"], "GET", "/citms/recycle/list?pageNum=1&pageSize=50&businessType=INVESTMENT")

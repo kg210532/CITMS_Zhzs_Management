@@ -37,6 +37,7 @@ import com.ruoyi.citms.service.ITaxDataService;
 import com.ruoyi.citms.service.IRecycleService;
 import com.ruoyi.citms.util.AuditStatusGuard;
 import com.ruoyi.citms.util.ExportLimits;
+import com.ruoyi.citms.util.TaxPeriodResolver;
 import com.github.pagehelper.PageHelper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -130,6 +131,9 @@ public class TaxDataServiceImpl implements ITaxDataService
         // R2 P0-2：审核态是流程态，业务表单不得写入 —— 无条件置 DRAFT
         // （原为「仅当为空才置 DRAFT」，前端可传 APPROVED 伪造审核通过）
         taxData.setAuditStatus(AuditStatusGuard.applyOnInsert(taxData.getAuditStatus()));
+        // R2 P1-4：税款所属期由「年度 + 月份」在服务端唯一派生，忽略前端传入的 taxPeriod
+        // （原为不派生，前端传 1999-01 + 2026/5 就会落库 1999-01 → 按所属期统计必然错年错月）
+        applyTaxPeriod(taxData);
         return taxDataMapper.insertTaxData(taxData);
     }
 
@@ -149,6 +153,9 @@ public class TaxDataServiceImpl implements ITaxDataService
         // 允许回写 DRAFT/REJECTED；传 APPROVED 则回退为库内真值（并记 warn 留痕）
         existing.setAuditStatus(AuditStatusGuard.applyOnEdit(
                 taxData.getAuditStatus(), existing.getAuditStatus()));
+        // R2 P1-4：编辑同样由服务端派生所属期（须在 copyProperties 之后，
+        // 否则前端传入的 taxPeriod 会把派生结果覆盖回去）
+        applyTaxPeriod(existing);
         existing.setUpdateBy(ShiroUtils.getLoginName());
         existing.setUpdateTime(new Date());
         // 上报人/部门/编号/创建信息为系统归属字段，编辑时保持不变
@@ -159,6 +166,34 @@ public class TaxDataServiceImpl implements ITaxDataService
             throw new ServiceException("数据已被其他用户修改，请刷新后重试");
         }
         return rows;
+    }
+
+    /**
+     * R2 P1-4：派生并回填「税款所属期 / 年度 / 月份」三者（就地修改入参）。
+     *
+     * <p>语义见 {@link TaxPeriodResolver}：年 + 月齐全 → 以年/月为准派生并忽略传入的
+     * {@code taxPeriod}；只有所属期 → 反解年/月回填；皆空 → 抛业务异常。</p>
+     *
+     * @param taxData 税务数据实体
+     */
+    private void applyTaxPeriod(TaxData taxData)
+    {
+        if (taxData == null)
+        {
+            return;
+        }
+        String period = TaxPeriodResolver.resolve(
+                taxData.getTaxPeriod(), taxData.getTaxYear(), taxData.getTaxMonth());
+        taxData.setTaxPeriod(period);
+        // 年/月回填：前端只传所属期时，用反解值补齐，保证三者始终自洽
+        if (taxData.getTaxYear() == null)
+        {
+            taxData.setTaxYear(TaxPeriodResolver.yearOf(period));
+        }
+        if (taxData.getTaxMonth() == null)
+        {
+            taxData.setTaxMonth(TaxPeriodResolver.monthOf(period));
+        }
     }
 
     /** 收集源对象中为 null 的属性名，供 BeanUtils 复制时忽略（保留目标已有值） */
@@ -240,6 +275,10 @@ public class TaxDataServiceImpl implements ITaxDataService
                 // R2 P0-2：审核态是流程态，业务表单不得写入 —— 无条件置 DRAFT
                 // （原为「仅当为空才置 DRAFT」，前端可传 APPROVED 伪造审核通过）
                 p.setAuditStatus(AuditStatusGuard.applyOnInsert(p.getAuditStatus()));
+                // R2 P1-4：导入同样由服务端派生所属期。
+                // ⚠️ 必须在下面的「三元组去重」之前派生 —— 去重查询用的是 taxPeriod，
+                // 若用前端原样传入的 period 去查重会漏判重复行。
+                applyTaxPeriod(p);
 
                 // 三元组去重：纳税人识别号 + 税款所属期 + 税种（uk_tax_triple，D-05）
                 TaxData exist = taxDataMapper.selectTaxDataByTriple(p.getTaxIdNumber(), p.getTaxPeriod(), p.getTaxType());

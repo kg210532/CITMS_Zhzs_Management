@@ -76,7 +76,8 @@
             <el-button link type="primary" @click="handleEdit(row)">编辑</el-button>
             <el-button v-if="row.auditStatus === 'DRAFT' || row.auditStatus === 'REJECTED'" link type="warning" @click="handleSubmitToAudit(row)">提交审核</el-button>
             <el-button v-if="row.auditStatus === 'APPROVED' || row.auditStatus === 'PENDING'" link type="info" @click="handleViewChanges(row)">变更明细</el-button>
-            <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
+            <!-- R2 P1-7：删除按独立权限位显示（把关结论 D-04：无 OP_DELETE 权限不显示） -->
+            <el-button v-if="canDelete" link type="danger" @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -234,7 +235,8 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
+import { useUserStore } from '@/store/user'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useDict } from '@/composables/useDict'
 import { listConstruct, getConstruct, addConstruct, editConstruct, removeConstruct, exportConstruct, importTemplate, importConstruct, bringFromInvest } from '@/api/construct'
@@ -251,6 +253,10 @@ const yesNoOptions = [
   { label: '否', value: 0 },
   { label: '是', value: 1 }
 ]
+
+// R2 P1-7：删除按钮的可见性由后端权限位决定（citms:{module}:delete）
+const userStore = useUserStore()
+const canDelete = computed(() => userStore.hasPermi('citms:construct:delete'))
 
 const loading = ref(false)
 const submitting = ref(false)

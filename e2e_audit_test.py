@@ -113,7 +113,9 @@ print("=" * 70)
 roles = {
     "reporter1":   ("citms_reporter",  "仅本人"),
     "leader1":     ("citms_leader",    "本部门及下级"),
-    "viewer1":     ("citms_viewer",    "本部门"),
+    # R2 P1-8：普通查看员在 PRD 4.2 中「审核管理」列为「-」→ 后端已收回
+    #   citms:audit:list，故 viewer1 读审核列表会被 403 拒绝（下方 [1b] 断言）。
+    "viewer1":     ("citms_viewer",    "本部门·无审核管理权"),
     "auditor1":    ("citms_auditor",   "全部"),
     "analyst1":    ("citms_analyst",   "全部"),
     "admin_citms": ("citms_admin",     "全部"),
@@ -132,6 +134,18 @@ for u, (rk, scope) in roles.items():
     else:
         initial[u] = None
         print(f"  {u:12s} 登录=FAIL code={code} msg={msg}")
+
+# R2 P1-8：viewer1 已无 citms:audit:list（PRD 4.2 审核管理列为「-」）→ 列表应被拒。
+# 记为「无权限」而不是 None，避免后续计数比较把它当成数据异常。
+print("\n[1b] viewer1 读审核列表 → 应被拒（PRD 4.2 审核管理为「-」）")
+st_v, total_v, rows_v = get_list(openers["viewer1"])
+# get_list 返回 (HTTP 状态, total, rows)；total 为 None 即说明响应不是列表 JSON
+# （无权限时后端返回 code=500 的 JSON，total 取不到 → None）
+viewer_denied = (total_v is None) or (st_v in (401, 403))
+if viewer_denied:
+    initial["viewer1"] = 0
+print(f"  viewer1 列表 HTTP={st_v} total={total_v} -> "
+      f"{'已拒绝(符合预期)' if viewer_denied else '⚠️ 未拒绝(异常!)'}")
 
 MARK_A = "E2E_AUDIT_AUTOTEST_A_%d" % os.getpid()
 MARK_B = "E2E_AUDIT_AUTOTEST_B_%d" % os.getpid()
@@ -167,11 +181,20 @@ expect_delta = {"reporter1": 1, "leader1": 1, "viewer1": 0, "auditor1": 1, "anal
 after, allok = {}, True
 for u in roles:
     _, total, _ = get_list(openers[u]); after[u] = total
-    d = (after[u]-initial[u]) if (after[u] is not None and initial[u] is not None) else None
     exp = expect_delta[u]
-    ok = (d == exp)
+    if after[u] is None or initial[u] is None:
+        # R2 P1-8：该角色无 citms:audit:list → 列表不可见（total 取不到）
+        #   → 「可见行数不变」恒成立，期望增量按 0 判定（viewer1 即此情形）。
+        d = 0
+        ok = (exp == 0)
+        note = "无审核列表权(不可见)"
+    else:
+        d = after[u] - initial[u]
+        ok = (d == exp)
+        note = ""
     allok = allok and ok
-    print(f"  {u:12s} 初始={initial[u]} -> 新增后={after[u]} (Δ={d}, 期望={exp}) -> {'OK' if ok else '⚠️ 不符'}")
+    print(f"  {u:12s} 初始={initial[u]} -> 新增后={after[u]} (Δ={d}, 期望={exp}) -> "
+          f"{'OK' if ok else '⚠️ 不符'} {note}")
 
 print("\n[4] 负向：viewer1（只读角色）尝试新增，应被拒绝")
 st, code, msg = add(openers["viewer1"], {"businessType":"TAX","applyType":"UPDATE","businessId":"990099","applyReason":"越权新增_应失败"})

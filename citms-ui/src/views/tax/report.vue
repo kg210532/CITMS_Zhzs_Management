@@ -64,7 +64,8 @@
         <el-table-column label="操作" width="200" fixed="right" align="center">
           <template #default="{ row }">
             <el-button link type="primary" @click="handleEdit(row)">编辑</el-button>
-            <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
+            <!-- R2 P1-7：删除按独立权限位显示（把关结论 D-04：无 OP_DELETE 权限不显示） -->
+            <el-button v-if="canDelete" link type="danger" @click="handleDelete(row)">删除</el-button>
             <el-button link type="info" disabled title="功能建设中">上报</el-button>
           </template>
         </el-table-column>
@@ -98,7 +99,9 @@
           </el-col>
           <el-col :span="12">
             <el-form-item label="税款所属期" prop="taxPeriod">
-              <el-input v-model="form.taxPeriod" placeholder="YYYY-MM" style="width:100%" />
+              <!-- R2 P1-4：所属期由「纳税年度 + 纳税月份」在服务端唯一派生，
+                   表单不再允许自由输入（避免三者打架时以讹传讹）；此处只读回显。 -->
+              <el-input :model-value="taxPeriodText" placeholder="由年度与月份自动派生" disabled style="width:100%" />
             </el-form-item>
           </el-col>
           <el-col :span="12">
@@ -146,13 +149,18 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted } from 'vue'
+import { useUserStore } from '@/store/user'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useDict } from '@/composables/useDict'
 import { listTax, getTax, addTax, editTax, removeTax, exportTax, importTemplate, importTax, downloadImportErrorReport } from '@/api/tax'
 import { saveBlobOrNotify } from '@/utils/download'
 
 const { citms_tax_type, citms_audit_status } = useDict('citms_tax_type', 'citms_audit_status')
+
+// R2 P1-7：删除按钮的可见性由后端权限位决定（citms:{module}:delete）
+const userStore = useUserStore()
+const canDelete = computed(() => userStore.hasPermi('citms:tax:delete'))
 
 const loading = ref(false)
 const submitting = ref(false)
@@ -172,10 +180,25 @@ const defaultForm = () => ({
 })
 const form = reactive(defaultForm())
 const formRef = ref(null)
+
+// R2 P1-4：税款所属期（yyyy-MM）由「纳税年度 + 纳税月份」派生。
+//   表单里只读回显；服务端（TaxPeriodResolver）亦会重新派生并覆盖，
+//   前端这里只是让用户看到自己将要提交的值，避免「显示与落库不一致」。
+const taxPeriodText = computed(() => {
+  const y = form.taxYear
+  const m = form.taxMonth
+  if (!y || !m) return ''
+  return `${y}-${String(m).padStart(2, '0')}`
+})
+watch(taxPeriodText, (val) => {
+  form.taxPeriod = val
+})
+
 const rules = {
   enterpriseName: [{ required: true, message: '纳税人名称不能为空', trigger: 'blur' }],
   taxIdNumber: [{ required: true, message: '纳税人识别号不能为空', trigger: 'blur' }],
-  taxPeriod: [{ required: true, message: '税款所属期不能为空', trigger: 'blur' }],
+  // R2 P1-4：税款所属期改为由年度 + 月份派生（只读回显），不再由用户输入，
+  //   故移除其必填校验，改为校验年 + 月（服务端亦会兜底校验）。
   taxType: [{ required: true, message: '请选择税种', trigger: 'change' }],
   taxYear: [{ required: true, message: '请填写纳税年度', trigger: 'blur' }],
   taxMonth: [{ required: true, message: '请填写纳税月份', trigger: 'blur' }],

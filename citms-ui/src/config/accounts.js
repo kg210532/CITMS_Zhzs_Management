@@ -48,7 +48,9 @@ const ROLE_PERMS = {
     'citms:recycle:list','citms:recycle:query','citms:recycle:restore','citms:recycle:purge',
     'citms:home:view',
     'citms:dc:invest','citms:dc:construct','citms:dc:land',
-    'citms:stat:invest','citms:stat:construct','citms:stat:land'
+    'citms:stat:invest','citms:stat:construct','citms:stat:land',
+    // R2 P1-7：删除是独立权限位（把关结论 D-04「删除仅管理员」）
+    'citms:invest:delete','citms:construct:delete','citms:land:delete','citms:tax:delete'
   ]),
   reporter: new Set([
     'citms:invest:list','citms:invest:report','citms:invest:verify',
@@ -100,8 +102,10 @@ const ROLE_PERMS = {
     'citms:attachment:list',
     'citms:message:list','citms:message:read',
     'citms:home:view',
-    'citms:dc:invest','citms:dc:construct','citms:dc:land',
-    'citms:stat:invest','citms:stat:construct','citms:stat:land'
+    'citms:dc:invest','citms:dc:construct','citms:dc:land'
+    // R2 P1-8：收回 3 个 citms:stat:* —— PRD 4.2 普通查看员「数据统计」列为「-」
+    // （原含 'citms:stat:invest','citms:stat:construct','citms:stat:land'）
+    // ⚠️ 后端 sys_role_menu 须同步收回（sql/r4_02_viewer_perm_revoke.sql），两边都要改
   ])
 }
 

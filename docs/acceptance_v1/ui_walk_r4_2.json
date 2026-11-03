@@ -1,0 +1,103 @@
+{
+  "cases": {
+    "admin_citms": {
+      "expect": {
+        "user": "admin_citms",
+        "expectDelete": true,
+        "expectMenu": null
+      },
+      "urlAfterLogin": "http://127.0.0.1:5173/citms/home",
+      "redirected403": false,
+      "menu": [
+        "综合治税",
+        "首页看板",
+        "信息上报",
+        "信息校对",
+        "审核管理",
+        "数据中心",
+        "通知公告",
+        "数据统计",
+        "系统管理"
+      ],
+      "menuCount": 9,
+      "deleteBtnCount": 10,
+      "hasDeleteBtn": true,
+      "taxPeriodDisabled": [
+        true
+      ]
+    },
+    "reporter1": {
+      "expect": {
+        "user": "reporter1",
+        "expectDelete": false,
+        "expectMenu": null
+      },
+      "urlAfterLogin": "http://127.0.0.1:5173/citms/home",
+      "redirected403": false,
+      "menu": [
+        "综合治税",
+        "首页看板",
+        "信息上报",
+        "审核管理",
+        "数据中心",
+        "通知公告"
+      ],
+      "menuCount": 6,
+      "deleteBtnCount": 0,
+      "hasDeleteBtn": false,
+      "taxPeriodDisabled": [
+        true
+      ]
+    },
+    "viewer1": {
+      "expect": {
+        "user": "viewer1",
+        "expectDelete": false,
+        "expectMenu": [
+          "数据统计",
+          "审核管理"
+        ],
+        "forbidMenu": true
+      },
+      "urlAfterLogin": "http://127.0.0.1:5173/citms/home",
+      "redirected403": false,
+      "menu": [
+        "综合治税",
+        "首页看板",
+        "信息上报",
+        "数据中心",
+        "通知公告"
+      ],
+      "menuCount": 5,
+      "deleteBtnCount": 0,
+      "hasDeleteBtn": false,
+      "taxPeriodDisabled": [
+        true
+      ]
+    },
+    "analyst1": {
+      "expect": {
+        "user": "analyst1",
+        "expectDelete": false,
+        "expectMenu": null
+      },
+      "urlAfterLogin": "http://127.0.0.1:5173/citms/home",
+      "redirected403": false,
+      "menu": [
+        "综合治税",
+        "首页看板",
+        "信息上报",
+        "审核管理",
+        "数据中心",
+        "通知公告",
+        "数据统计"
+      ],
+      "menuCount": 7,
+      "deleteBtnCount": 0,
+      "hasDeleteBtn": false,
+      "taxPeriodDisabled": [
+        true
+      ]
+    }
+  }
+}
