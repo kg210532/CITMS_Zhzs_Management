@@ -42,7 +42,8 @@
         <el-table-column label="类型" width="120">
           <template #default="{ row }"><dict-tag type="citms_notice_type" :value="row.noticeType" /></template>
         </el-table-column>
-        <el-table-column prop="publisherId" label="发布人ID" width="100" align="center" />
+        <!-- R2 P2-3（3-C）：内部 ID 转译为姓名；无姓名时回落显示 publisherId -->
+        <el-table-column prop="publisherName" label="发布人" width="100" align="center" :formatter="(row) => row.publisherName || row.publisherId" />
         <el-table-column label="状态" width="100">
           <template #default="{ row }"><dict-tag type="citms_notice_status" :value="row.status" /></template>
         </el-table-column>

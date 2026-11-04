@@ -25,23 +25,24 @@
         <div class="kpi-value">{{ kpi.landCount }}</div>
       </el-col>
       <el-col :span="6" class="kpi-card">
-        <div class="kpi-label">总面积</div>
+        <!-- R2 批次3 / P2-4（3-D）：面积单位由 ㎡ 修正为 亩（land_area 存储口径本就是亩） -->
+        <div class="kpi-label">总面积(亩)</div>
         <div class="kpi-value">{{ kpi.totalArea }}</div>
       </el-col>
       <el-col :span="6" class="kpi-card">
         <div class="kpi-label">成交总额(万)</div>
-        <div class="kpi-value">{{ kpi.totalTransactionPrice }}</div>
+        <div class="kpi-value">{{ formatWan(kpi.totalTransactionPrice) }}</div>
       </el-col>
       <el-col :span="6" class="kpi-card">
         <div class="kpi-label">已付(万)</div>
-        <div class="kpi-value">{{ kpi.totalPaid }}</div>
+        <div class="kpi-value">{{ formatWan(kpi.totalPaid) }}</div>
       </el-col>
     </el-row>
 
     <!-- 趋势图 -->
     <el-card class="chart-card">
       <div slot="header">
-        <span>土地趋势（面积/成交金额双序列，单位：㎡/万元）</span>
+        <span>土地趋势（面积/成交金额双序列，单位：亩/万元）</span>
         <span class="chart-hint">注：土地表无业务日期字段，用 report_time 取月</span>
       </div>
       <div ref="trendChart" id="landTrendChart" style="height: 360px;"></div>
@@ -70,6 +71,7 @@
 
 <script>
 import { landKpi, landTrend, landUsage } from '@/api/stat'
+import { formatWan } from '@/utils/money'
 import * as echarts from 'echarts/core'
 import { BarChart, PieChart } from 'echarts/charts'
 import { TitleComponent, TooltipComponent, GridComponent, LegendComponent } from 'echarts/components'
@@ -95,6 +97,8 @@ export default {
     this.loadUsage()
   },
   methods: {
+    // R2 批次3 / P2-5（3-E）：金额统一千分位 + 2 位小数（PRD 6.1.4）
+    formatWan,
     handleQuery() {
       this.loadKpi()
       this.loadTrend()
@@ -128,15 +132,15 @@ export default {
       const amounts = this.trend.map(d => d.amount || 0)
       chart.setOption({
         tooltip: { trigger: 'axis' },
-        legend: { data: ['面积(㎡)', '成交金额(万)'], top: 0 },
+        legend: { data: ['面积(亩)', '成交金额(万)'], top: 0 },
         grid: { left: 50, right: 50, top: 50, bottom: 40 },
         xAxis: { type: 'category', boundaryGap: false, data: months },
         yAxis: [
-          { type: 'value', name: '面积(㎡)' },
+          { type: 'value', name: '面积(亩)' },
           { type: 'value', name: '金额(万)' }
         ],
         series: [
-          { name: '面积(㎡)', type: 'line', smooth: true, data: areas, itemStyle: { color: '#409EFF' }, yAxisIndex: 0 },
+          { name: '面积(亩)', type: 'line', smooth: true, data: areas, itemStyle: { color: '#409EFF' }, yAxisIndex: 0 },
           { name: '成交金额(万)', type: 'line', smooth: true, data: amounts, itemStyle: { color: '#E6A23C' }, yAxisIndex: 1 }
         ]
       })

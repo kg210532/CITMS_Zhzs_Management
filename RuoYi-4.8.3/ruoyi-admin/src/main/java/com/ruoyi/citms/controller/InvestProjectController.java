@@ -71,7 +71,14 @@ public class InvestProjectController extends BaseController
     @PostMapping("/add")
     public AjaxResult add(InvestProject investProject)
     {
-        return toAjax(investProjectService.insertInvestmentProject(investProject));
+        int rows = investProjectService.insertInvestmentProject(investProject);
+        // R2 P2-2（3-B）：回传新记录主键 —— 新增保存成功后前端自动切到编辑态，
+        // 附件区随即出现（附件 business_id 必须指向已存在的业务行）。
+        if (rows > 0 && investProject.getId() != null)
+        {
+            return AjaxResult.success("新增成功", investProject.getId());
+        }
+        return toAjax(rows);
     }
 
     /** 编辑 */

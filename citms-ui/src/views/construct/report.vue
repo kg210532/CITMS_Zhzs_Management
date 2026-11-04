@@ -58,7 +58,7 @@
         </el-table-column>
         <el-table-column prop="constructionUnit" label="建设单位" width="140" show-overflow-tooltip />
         <el-table-column prop="projectAddress" label="所属街道" width="120" show-overflow-tooltip />
-        <el-table-column prop="totalInvestment" label="总投资(万元)" width="120" align="right" />
+        <el-table-column prop="totalInvestment" label="总投资(万元)" width="120" align="right" :formatter="(row) => formatWan(row.totalInvestment)" />
         <el-table-column prop="industryType" label="行业类型" width="110" show-overflow-tooltip />
         <el-table-column prop="progressPercent" label="进度(%)" width="80" align="right" />
         <el-table-column label="是否完工" width="90" align="center">
@@ -215,7 +215,7 @@
         <el-table-column prop="projectCode" label="项目编号" width="150" />
         <el-table-column prop="projectName" label="项目名称" min-width="180" show-overflow-tooltip />
         <el-table-column prop="constructionUnitName" label="建设单位" width="140" show-overflow-tooltip />
-        <el-table-column prop="investmentAmount" label="投资额(万元)" width="110" align="right" />
+        <el-table-column prop="investmentAmount" label="投资额(万元)" width="110" align="right" :formatter="(row) => formatWan(row.investmentAmount)" />
       </el-table>
       <template #footer>
         <el-button @click="investDialogVisible = false">取消</el-button>
@@ -244,6 +244,7 @@ import { listInvest } from '@/api/invest'
 import { addAndSubmitAudit, getChangeDetails, getAuditFields, listAudit } from '@/api/audit'
 import ChangeCompare from '@/components/ChangeCompare.vue'
 import { saveBlobOrNotify } from '@/utils/download'
+import { formatWan } from '@/utils/money'
 
 const { citms_input_unit, citms_con_status, citms_audit_status } = useDict(
   'citms_input_unit', 'citms_con_status', 'citms_audit_status'

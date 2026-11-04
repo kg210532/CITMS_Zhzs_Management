@@ -40,8 +40,16 @@ public class Notice extends BaseEntity
     private String remindMethod;
 
     /** 发布人ID */
-    @Excel(name = "发布人ID")
     private Long publisherId;
+
+    /**
+     * 发布人姓名（R2 P2-3 / 3-C）
+     *
+     * <p>由 LEFT JOIN sys_user 取 sys_user.user_name（系统内的中文姓名，如「系统管理员」）；
+     * 用户已删除/查不到时，Service 层回落为「已注销用户(原ID:xxx)」。</p>
+     */
+    @Excel(name = "发布人")
+    private String publisherName;
 
     /** 发布时间 */
     @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss")
@@ -78,6 +86,8 @@ public class Notice extends BaseEntity
     public void setRemindMethod(String remindMethod) { this.remindMethod = remindMethod; }
     public Long getPublisherId() { return publisherId; }
     public void setPublisherId(Long publisherId) { this.publisherId = publisherId; }
+    public String getPublisherName() { return publisherName; }
+    public void setPublisherName(String publisherName) { this.publisherName = publisherName; }
     public Date getPublishTime() { return publishTime; }
     public void setPublishTime(Date publishTime) { this.publishTime = publishTime; }
     public String getStatus() { return status; }

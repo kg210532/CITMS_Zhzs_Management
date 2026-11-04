@@ -60,7 +60,34 @@ public class NoticeServiceImpl implements INoticeService
     @DataScope(deptAlias = "i", userAlias = "i")
     public List<Notice> selectNoticeList(Notice notice)
     {
-        return noticeMapper.selectNoticeList(notice);
+        List<Notice> list = noticeMapper.selectNoticeList(notice);
+        fillPublisherName(list);
+        return list;
+    }
+
+    /**
+     * R2 P2-3（3-C）：发布人姓名回落。
+     *
+     * <p>Mapper 已 LEFT JOIN sys_user 取 user_name；当用户被注销/删除（del_flag≠0）或
+     * 外键指向不存在的用户时，姓名为空 —— 此处统一回落为「已注销用户(原ID:xxx)」。</p>
+     */
+    private void fillPublisherName(List<Notice> list)
+    {
+        if (list == null)
+        {
+            return;
+        }
+        for (Notice record : list)
+        {
+            if (record == null)
+            {
+                continue;
+            }
+            if (StringUtils.isEmpty(record.getPublisherName()))
+            {
+                record.setPublisherName("已注销用户(原ID:" + record.getPublisherId() + ")");
+            }
+        }
     }
 
     /**
@@ -74,7 +101,9 @@ public class NoticeServiceImpl implements INoticeService
         PageHelper.startPage(1, ExportLimits.MAX_ROWS + 1, false);
         try
         {
-            return noticeMapper.selectNoticeList(notice);
+            List<Notice> list = noticeMapper.selectNoticeList(notice);
+            fillPublisherName(list);
+            return list;
         }
         finally
         {
@@ -91,6 +120,7 @@ public class NoticeServiceImpl implements INoticeService
         {
             throw new ServiceException("您没有该数据的权限，请联系管理员添加权限");
         }
+        fillPublisherName(java.util.Collections.singletonList(record));
         return record;
     }
 

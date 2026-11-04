@@ -128,6 +128,7 @@ import { ref, reactive, computed, onMounted, onBeforeUnmount, nextTick } from 'v
 import { useRouter } from 'vue-router'
 import { useUserStore } from '@/store/user'
 import { kpiCards, todoCount, todoCalendar, charts } from '@/api/home'
+import { formatWan } from '@/utils/money'
 import * as echarts from 'echarts/core'
 import { BarChart, PieChart } from 'echarts/charts'
 import { TitleComponent, TooltipComponent, GridComponent, LegendComponent } from 'echarts/components'
@@ -162,6 +163,10 @@ const landNatureMap = {
 }
 
 // KPI 卡片（4 张，金额万元）
+// R2 批次3 / P2-5（3-E）：6 处金额统一走 utils/money.js 的 formatWan（千分位 + 2 位小数）
+// R2 批次3 / P2-4（3-D）：土地「总面积」单位由 ㎡ 修正为 亩
+//   依据：citms_land.land_area 的存储口径本就是「亩」（DDL 注释 + PRD 6.1.x），
+//   HomeMapper.selectLandKpi 对 SUM(land_area) 不做换算 → 只改标签，不做换算。
 const kpiCardList = computed(() => {
   const d = kpiRaw.value
   return [
@@ -169,15 +174,15 @@ const kpiCardList = computed(() => {
       key: 'invest', title: '招商', color: '#2563eb', icon: 'Coin',
       value: d.invest?.projectCount ?? 0, unit: '个项目',
       subs: [
-        { label: '总投资', value: d.invest?.totalInvestment ?? 0, unit: ' 万' },
-        { label: '到位资金', value: d.invest?.totalReceived ?? 0, unit: ' 万' }
+        { label: '总投资', value: formatWan(d.invest?.totalInvestment), unit: ' 万' },
+        { label: '到位资金', value: formatWan(d.invest?.totalReceived), unit: ' 万' }
       ]
     },
     {
       key: 'construct', title: '建设', color: '#059669', icon: 'OfficeBuilding',
       value: d.construct?.projectCount ?? 0, unit: '个项目',
       subs: [
-        { label: '总投资', value: d.construct?.totalInvestment ?? 0, unit: ' 万' },
+        { label: '总投资', value: formatWan(d.construct?.totalInvestment), unit: ' 万' },
         { label: '已完工', value: d.construct?.completedCount ?? 0, unit: ' 个' }
       ]
     },
@@ -185,16 +190,16 @@ const kpiCardList = computed(() => {
       key: 'land', title: '土地', color: '#d97706', icon: 'MapLocation',
       value: d.land?.landCount ?? 0, unit: '宗',
       subs: [
-        { label: '成交总额', value: d.land?.totalTransactionPrice ?? 0, unit: ' 万' },
-        { label: '总面积', value: d.land?.totalArea ?? 0, unit: ' ㎡' }
+        { label: '成交总额', value: formatWan(d.land?.totalTransactionPrice), unit: ' 万' },
+        { label: '总面积', value: d.land?.totalArea ?? 0, unit: ' 亩' }
       ]
     },
     {
       key: 'tax', title: '税务', color: '#7c3aed', icon: 'Document',
       value: d.tax?.enterpriseCount ?? 0, unit: '家企业',
       subs: [
-        { label: '税额合计', value: d.tax?.totalTax ?? 0, unit: ' 万' },
-        { label: '区级额', value: d.tax?.totalDistrict ?? 0, unit: ' 万' }
+        { label: '税额合计', value: formatWan(d.tax?.totalTax), unit: ' 万' },
+        { label: '区级额', value: formatWan(d.tax?.totalDistrict), unit: ' 万' }
       ]
     }
   ]

@@ -28,10 +28,10 @@ const CASES = [
     try {
       await page.goto(BASE + '/login', { waitUntil: 'networkidle', timeout: 30000 });
       await wait(1000);
-      await page.fill('input[placeholder="用户名"]', c.user);
-      await page.fill('input[placeholder="密码"]', 'admin123');
-      const hasCaptcha = await page.$('input[placeholder="验证码"]');
-      if (hasCaptcha) await page.fill('input[placeholder="验证码"]', '1234');
+      await page.fill('input[placeholder="请输入账号..."]', c.user);
+      await page.fill('input[placeholder="请输入密码..."]', 'admin123');
+      const hasCaptcha = await page.$('input[placeholder="请输入验证码..."]');
+      if (hasCaptcha) await page.fill('input[placeholder="请输入验证码..."]', '1234');
       await page.click('button:has-text("登 录")');
       await wait(4000);
       item.urlAfterLogin = page.url();

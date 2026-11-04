@@ -51,9 +51,9 @@
         <el-table-column prop="projectCode" label="项目编号" width="140" />
         <el-table-column prop="investProjectName" label="所属招商父项" min-width="150" show-overflow-tooltip />
         <el-table-column prop="constructionUnit" label="建设单位" min-width="130" show-overflow-tooltip />
-        <el-table-column prop="totalInvestment" label="项目总投资(万元)" width="120" align="right" />
-        <el-table-column prop="receivedAmount" label="已收(万元)" width="100" align="right" />
-        <el-table-column prop="paidAmount" label="已付(万元)" width="100" align="right" />
+        <el-table-column prop="totalInvestment" label="项目总投资(万元)" width="120" align="right" :formatter="(row) => formatWan(row.totalInvestment)" />
+        <el-table-column prop="receivedAmount" label="已收(万元)" width="100" align="right" :formatter="(row) => formatWan(row.receivedAmount)" />
+        <el-table-column prop="paidAmount" label="已付(万元)" width="100" align="right" :formatter="(row) => formatWan(row.paidAmount)" />
         <el-table-column prop="generalContractor" label="总承包单位" min-width="130" show-overflow-tooltip />
         <el-table-column prop="progressPercent" label="进度(%)" width="90" align="right" />
         <el-table-column prop="projectStatus" label="项目状态" width="100">
@@ -84,6 +84,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { useDict } from '@/composables/useDict'
 import { listConstruct, exportConstructData } from '@/api/datacenter'
 import { saveBlobOrNotify } from '@/utils/download'
+import { formatWan } from '@/utils/money'
 
 const { citms_industry, citms_con_status, citms_audit_status } = useDict(
   'citms_industry', 'citms_con_status', 'citms_audit_status'

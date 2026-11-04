@@ -63,7 +63,7 @@
         <el-table-column label="行业类别" width="110">
           <template #default="{ row }"><dict-tag type="citms_industry" :value="row.industryType" /></template>
         </el-table-column>
-        <el-table-column prop="investmentAmount" label="投资金额(万元)" width="120" align="right" />
+        <el-table-column prop="investmentAmount" label="投资金额(万元)" width="120" align="right" :formatter="(row) => formatWan(row.investmentAmount)" />
         <el-table-column prop="projectAddress" label="所在街道" width="120" show-overflow-tooltip />
         <el-table-column label="区域" width="90">
           <template #default="{ row }"><dict-tag type="citms_area" :value="row.area" /></template>
@@ -242,10 +242,14 @@
         </el-row>
       </el-form>
 
-      <!-- P5 T2: 附件管理（仅编辑已有项目时显示，businessId 须已存在） -->
-      <div v-if="isEdit && form.id" class="attach-section">
+      <!-- P5 T2: 附件管理；R2 P2-2（3-B）：显示条件由 isEdit && form.id 改为 form.id
+           —— 新增保存成功后自动切编辑态，form.id 已有值 → 附件区随即出现 -->
+      <div v-if="form.id" class="attach-section">
         <div class="attach-section__head">
-          <span class="attach-section__title">项目附件</span>
+          <div class="attach-section__title-wrap">
+            <span class="attach-section__title">项目附件</span>
+            <span class="attach-section__hint">附件需先保存基本信息后再上传</span>
+          </div>
           <el-upload
             :action="uploadUrl"
             :with-credentials="true"
@@ -307,6 +311,7 @@ import ChangeCompare from '@/components/ChangeCompare.vue'
 import { listAttachment, addAttachment, removeAttachment, downloadAttachment, uploadFile } from '@/api/attachment'
 import { API_BASE } from '@/config/constants'
 import { saveBlobOrNotify } from '@/utils/download'
+import { formatWan } from '@/utils/money'
 
 const { citms_industry, citms_area, citms_input_unit, citms_inv_status, citms_audit_status } = useDict(
   'citms_industry', 'citms_area', 'citms_input_unit', 'citms_inv_status', 'citms_audit_status'
@@ -408,15 +413,29 @@ function submitForm() {
   formRef.value.validate((valid) => {
     if (!valid) return
     submitting.value = true
+    const isAdd = !isEdit.value
     const api = isEdit.value ? editInvest : addInvest
     // R2 P0-2：审核态是流程态，只能由审核引擎改写 —— 前端提交时不再携带 auditStatus。
     // （表单区已改为只读展示；服务端 AuditStatusGuard 亦会强制校验，双保险。）
     const payload = { ...form }
     delete payload.auditStatus
-    api(payload).then(() => {
-      ElMessage.success(isEdit.value ? '修改成功' : '新增成功')
-      dialogVisible.value = false
-      getList()
+    api(payload).then((res) => {
+      if (isAdd) {
+        // R2 P2-2（3-B）：新增保存成功后自动切编辑态 —— 后端回传新主键，
+        // 借此重新载入记录，附件区（v-if="form.id"）随即出现，用户可继续补传附件。
+        const newId = res && res.data
+        ElMessage.success('新增成功，请继续上传附件')
+        getList()
+        if (newId) {
+          handleEdit({ id: newId })
+        } else {
+          dialogVisible.value = false
+        }
+      } else {
+        ElMessage.success('修改成功')
+        dialogVisible.value = false
+        getList()
+      }
     }).finally(() => { submitting.value = false })
   })
 }
@@ -696,4 +715,6 @@ onMounted(() => getList())
 .attach-section { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--el-border-color-lighter); }
 .attach-section__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .attach-section__title { font-weight: 600; font-size: 14px; }
+.attach-section__title-wrap { display: flex; align-items: baseline; gap: 10px; }
+.attach-section__hint { font-size: 12px; color: var(--c-text-secondary); }
 </style>

@@ -26,15 +26,15 @@
       </el-col>
       <el-col :span="5" class="kpi-card">
         <div class="kpi-label">投资总额(万)</div>
-        <div class="kpi-value">{{ kpi.totalInvestment }}</div>
+        <div class="kpi-value">{{ formatWan(kpi.totalInvestment) }}</div>
       </el-col>
       <el-col :span="5" class="kpi-card">
         <div class="kpi-label">到位总额(万)</div>
-        <div class="kpi-value">{{ kpi.totalReceived }}</div>
+        <div class="kpi-value">{{ formatWan(kpi.totalReceived) }}</div>
       </el-col>
       <el-col :span="5" class="kpi-card">
         <div class="kpi-label">已付总额(万)</div>
-        <div class="kpi-value">{{ kpi.totalPaid }}</div>
+        <div class="kpi-value">{{ formatWan(kpi.totalPaid) }}</div>
       </el-col>
       <el-col :span="4" class="kpi-card">
         <div class="kpi-label">完工数</div>
@@ -58,8 +58,8 @@
       </div>
       <el-table :data="taxData" v-loading="loading" border>
         <el-table-column prop="enterpriseName" label="企业名称" min-width="200" />
-        <el-table-column prop="taxAmount" label="税额(万)" width="120" align="right" />
-        <el-table-column prop="districtAmount" label="区级留成(万)" width="140" align="right" />
+        <el-table-column prop="taxAmount" label="税额(万)" width="120" align="right" :formatter="(row) => formatWan(row.taxAmount)" />
+        <el-table-column prop="districtAmount" label="区级留成(万)" width="140" align="right" :formatter="(row) => formatWan(row.districtAmount)" />
       </el-table>
     </el-card>
   </div>
@@ -67,6 +67,7 @@
 
 <script>
 import { investKpi, investTrend, taxDetail } from '@/api/stat'
+import { formatWan } from '@/utils/money'
 import * as echarts from 'echarts/core'
 import { LineChart } from 'echarts/charts'
 import { TitleComponent, TooltipComponent, GridComponent, LegendComponent } from 'echarts/components'
@@ -92,6 +93,8 @@ export default {
     this.loadTax()
   },
   methods: {
+    // R2 批次3 / P2-5（3-E）：金额统一千分位 + 2 位小数（PRD 6.1.4）
+    formatWan,
     handleQuery() {
       this.loadKpi()
       this.loadTrend()

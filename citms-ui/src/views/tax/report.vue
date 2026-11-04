@@ -55,8 +55,8 @@
         </el-table-column>
         <el-table-column prop="taxYear" label="年度" width="70" align="center" />
         <el-table-column prop="taxMonth" label="月份" width="70" align="center" />
-        <el-table-column prop="taxAmount" label="实缴(万元)" width="120" align="right" />
-        <el-table-column prop="districtAmount" label="区级(万元)" width="110" align="right" />
+        <el-table-column prop="taxAmount" label="实缴(万元)" width="120" align="right" :formatter="(row) => formatWan(row.taxAmount)" />
+        <el-table-column prop="districtAmount" label="区级(万元)" width="110" align="right" :formatter="(row) => formatWan(row.districtAmount)" />
         <el-table-column label="审核状态" width="100">
           <template #default="{ row }"><dict-tag type="citms_audit_status" :value="row.auditStatus" /></template>
         </el-table-column>
@@ -155,6 +155,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { useDict } from '@/composables/useDict'
 import { listTax, getTax, addTax, editTax, removeTax, exportTax, importTemplate, importTax, downloadImportErrorReport } from '@/api/tax'
 import { saveBlobOrNotify } from '@/utils/download'
+import { formatWan } from '@/utils/money'
 
 const { citms_tax_type, citms_audit_status } = useDict('citms_tax_type', 'citms_audit_status')
 

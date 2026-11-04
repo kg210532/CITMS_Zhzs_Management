@@ -1,0 +1,161 @@
+{
+  "login": {
+    "placeholders": [
+      "请输入账号...",
+      "请输入密码...",
+      "请输入验证码...",
+      ""
+    ],
+    "hasRemember": true,
+    "hasForget": true,
+    "bottomLinks": [
+      "联系我们",
+      "申请账号"
+    ],
+    "rememberLabel": [
+      "记住密码 忘记密码？"
+    ],
+    "forgetDialog": [
+      "本期未开通在线找回密码功能。如需重置登录密码，请联系系统管理员重置密码。"
+    ],
+    "contactDialog": [
+      "系统名称：综合治税数据管理平台（CitmsSystemManager） 技术支持：请联系本单位系统管理员 联系方式由系统管理员在后台维护后在此展示。"
+    ],
+    "applyDialog": [
+      "本期不支持在线申请账号。系统账号由管理员在后台统一创建与分配，如需开通新账号，请联系系统管理员。"
+    ]
+  },
+  "afterLoginUrl": "http://127.0.0.1:5173/citms/home",
+  "redirected403": false,
+  "dashboard": [
+    {
+      "title": "招商",
+      "main": "114",
+      "subs": [
+        {
+          "label": "总投资",
+          "value": "418.19 万"
+        },
+        {
+          "label": "到位资金",
+          "value": "34.25 万"
+        }
+      ]
+    },
+    {
+      "title": "建设",
+      "main": "27",
+      "subs": [
+        {
+          "label": "总投资",
+          "value": "142.40 万"
+        },
+        {
+          "label": "已完工",
+          "value": "2 个"
+        }
+      ]
+    },
+    {
+      "title": "土地",
+      "main": "26",
+      "subs": [
+        {
+          "label": "成交总额",
+          "value": "10.36 万"
+        },
+        {
+          "label": "总面积",
+          "value": "2330.8 亩"
+        }
+      ]
+    },
+    {
+      "title": "税务",
+      "main": "16",
+      "subs": [
+        {
+          "label": "税额合计",
+          "value": "3.04 万"
+        },
+        {
+          "label": "区级额",
+          "value": "1.21 万"
+        }
+      ]
+    }
+  ],
+  "audit": {
+    "headers": [
+      "#",
+      "审核编号",
+      "业务类型",
+      "申请类型",
+      "申请人",
+      "状态",
+      "审核结果",
+      "申请时间",
+      "审核时间",
+      "操作"
+    ],
+    "firstRow": [
+      "1",
+      "AUD4e830085c7e54c",
+      "",
+      "",
+      "审核专员",
+      "",
+      "-",
+      "",
+      "",
+      "明细\n提交\n编辑\n删除"
+    ],
+    "applicantCell": {
+      "idx": 4,
+      "value": "审核专员"
+    }
+  },
+  "notice": {
+    "headers": [
+      "#",
+      "公告编号",
+      "标题",
+      "类型",
+      "发布人",
+      "状态",
+      "发布时间",
+      "操作"
+    ],
+    "firstRow": [
+      "1",
+      "NOT569cfb1a348b41",
+      "P10S_xss公告_64824",
+      "",
+      "系统管理员",
+      "",
+      "",
+      "预览\n编辑\n发布\n删除"
+    ],
+    "publisherCell": {
+      "idx": 4,
+      "value": "系统管理员"
+    }
+  },
+  "invest": {
+    "dialogTitleBefore": [
+      "新增招商引资项目"
+    ],
+    "attachVisibleBeforeSave": 0,
+    "dialogTitleAfter": [
+      "编辑招商引资项目"
+    ],
+    "attachVisibleAfterSave": 1,
+    "attachHint": [
+      "附件需先保存基本信息后再上传"
+    ],
+    "uploadBtn": [
+      "上传附件"
+    ],
+    "toast": []
+  }
+}

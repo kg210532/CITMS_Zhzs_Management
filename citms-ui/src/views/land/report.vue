@@ -73,8 +73,8 @@
         <el-table-column prop="landLocation" label="土地位置" width="140" show-overflow-tooltip />
         <el-table-column prop="landArea" label="面积(亩)" width="100" align="right" />
         <el-table-column prop="transferee" label="受让单位" width="140" show-overflow-tooltip />
-        <el-table-column prop="transactionPrice" label="出让总额(万元)" width="120" align="right" />
-        <el-table-column prop="paidAmount" label="已缴(万元)" width="110" align="right" />
+        <el-table-column prop="transactionPrice" label="出让总额(万元)" width="120" align="right" :formatter="(row) => formatWan(row.transactionPrice)" />
+        <el-table-column prop="paidAmount" label="已缴(万元)" width="110" align="right" :formatter="(row) => formatWan(row.paidAmount)" />
         <el-table-column label="出让状态" width="100">
           <template #default="{ row }"><dict-tag type="citms_land_transfer_status" :value="row.transferStatus" /></template>
         </el-table-column>
@@ -203,6 +203,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { useDict } from '@/composables/useDict'
 import { listLand, getLand, addLand, editLand, removeLand, exportLand, importTemplate, importLand, downloadImportErrorReport } from '@/api/land'
 import { saveBlobOrNotify } from '@/utils/download'
+import { formatWan } from '@/utils/money'
 
 const { citms_land_nature, citms_supply_method, citms_land_transfer_status, citms_payment_status, citms_audit_status } = useDict(
   'citms_land_nature', 'citms_supply_method', 'citms_land_transfer_status', 'citms_payment_status', 'citms_audit_status'

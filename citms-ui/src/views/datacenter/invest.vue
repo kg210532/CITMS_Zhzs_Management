@@ -65,7 +65,7 @@
         <el-table-column prop="area" label="所在区域" width="100">
           <template #default="{ row }"><dict-tag type="citms_area" :value="row.area" /></template>
         </el-table-column>
-        <el-table-column prop="investmentAmount" label="投资金额(万元)" width="120" align="right" />
+        <el-table-column prop="investmentAmount" label="投资金额(万元)" width="120" align="right" :formatter="(row) => formatWan(row.investmentAmount)" />
         <el-table-column prop="constructionUnitName" label="建设单位" min-width="130" show-overflow-tooltip />
         <el-table-column prop="projectStatus" label="项目状态" width="100">
           <template #default="{ row }"><dict-tag type="citms_inv_status" :value="row.projectStatus" /></template>
@@ -95,6 +95,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { useDict } from '@/composables/useDict'
 import { listInvest, exportInvestData } from '@/api/datacenter'
 import { saveBlobOrNotify } from '@/utils/download'
+import { formatWan } from '@/utils/money'
 
 const { citms_industry, citms_area, citms_inv_status, citms_audit_status } = useDict(
   'citms_industry', 'citms_area', 'citms_inv_status', 'citms_audit_status'

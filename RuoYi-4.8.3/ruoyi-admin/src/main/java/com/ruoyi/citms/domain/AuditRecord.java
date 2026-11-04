@@ -53,8 +53,16 @@ public class AuditRecord extends BaseEntity
     private String applyType;
 
     /** 申请人ID */
-    @Excel(name = "申请人ID")
     private Long applicantId;
+
+    /**
+     * 申请人姓名（R2 P2-3 / 3-C）
+     *
+     * <p>由 LEFT JOIN sys_user 取 sys_user.user_name（系统内的中文姓名，如「信息上报员」）；
+     * 用户已删除/查不到时，Service 层回落为「已注销用户(原ID:xxx)」。</p>
+     */
+    @Excel(name = "申请人")
+    private String applicantName;
 
     /** 申请时间 */
     @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss")
@@ -111,6 +119,8 @@ public class AuditRecord extends BaseEntity
     public void setApplyType(String applyType) { this.applyType = applyType; }
     public Long getApplicantId() { return applicantId; }
     public void setApplicantId(Long applicantId) { this.applicantId = applicantId; }
+    public String getApplicantName() { return applicantName; }
+    public void setApplicantName(String applicantName) { this.applicantName = applicantName; }
     public Date getApplyTime() { return applyTime; }
     public void setApplyTime(Date applyTime) { this.applyTime = applyTime; }
     public Long getAuditorId() { return auditorId; }

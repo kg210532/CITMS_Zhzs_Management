@@ -26,11 +26,11 @@
       </el-col>
       <el-col :span="6" class="kpi-card">
         <div class="kpi-label">总投资(万)</div>
-        <div class="kpi-value">{{ kpi.totalInvestment }}</div>
+        <div class="kpi-value">{{ formatWan(kpi.totalInvestment) }}</div>
       </el-col>
       <el-col :span="6" class="kpi-card">
         <div class="kpi-label">已付(万)</div>
-        <div class="kpi-value">{{ kpi.totalPaid }}</div>
+        <div class="kpi-value">{{ formatWan(kpi.totalPaid) }}</div>
       </el-col>
       <el-col :span="6" class="kpi-card">
         <div class="kpi-label">完工数</div>
@@ -82,6 +82,7 @@
 
 <script>
 import { constructKpi, constructProgress, industryAnalysis } from '@/api/stat'
+import { formatWan } from '@/utils/money'
 import * as echarts from 'echarts/core'
 import { BarChart } from 'echarts/charts'
 import { TitleComponent, TooltipComponent, GridComponent, LegendComponent } from 'echarts/components'
@@ -106,6 +107,8 @@ export default {
     this.loadIndustry()
   },
   methods: {
+    // R2 批次3 / P2-5（3-E）：金额统一千分位 + 2 位小数（PRD 6.1.4）
+    formatWan,
     handleQuery() {
       this.loadKpi()
       this.loadProgress()

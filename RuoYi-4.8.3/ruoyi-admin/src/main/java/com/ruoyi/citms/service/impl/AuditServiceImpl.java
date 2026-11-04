@@ -69,7 +69,35 @@ public class AuditServiceImpl implements IAuditService
     @DataScope(deptAlias = "i", userAlias = "i")
     public List<AuditRecord> selectAuditList(AuditRecord auditRecord)
     {
-        return auditMapper.selectAuditList(auditRecord);
+        List<AuditRecord> list = auditMapper.selectAuditList(auditRecord);
+        fillApplicantName(list);
+        return list;
+    }
+
+    /**
+     * R2 P2-3（3-C）：申请人姓名回落。
+     *
+     * <p>Mapper 已 LEFT JOIN sys_user 取 user_name；当用户被注销/删除（del_flag≠0）或
+     * 外键指向不存在的用户时，姓名为空 —— 此处统一回落为「已注销用户(原ID:xxx)」，
+     * 既满足 PRD 2.2.8「申请人（姓名）」的展示要求，又保留可追溯的原始 ID。</p>
+     */
+    private void fillApplicantName(List<AuditRecord> list)
+    {
+        if (list == null)
+        {
+            return;
+        }
+        for (AuditRecord record : list)
+        {
+            if (record == null)
+            {
+                continue;
+            }
+            if (StringUtils.isEmpty(record.getApplicantName()))
+            {
+                record.setApplicantName("已注销用户(原ID:" + record.getApplicantId() + ")");
+            }
+        }
     }
 
     /**
@@ -83,7 +111,9 @@ public class AuditServiceImpl implements IAuditService
         PageHelper.startPage(1, ExportLimits.MAX_ROWS + 1, false);
         try
         {
-            return auditMapper.selectAuditList(auditRecord);
+            List<AuditRecord> list = auditMapper.selectAuditList(auditRecord);
+            fillApplicantName(list);
+            return list;
         }
         finally
         {
@@ -100,6 +130,7 @@ public class AuditServiceImpl implements IAuditService
         {
             throw new ServiceException("您没有该数据的权限，请联系管理员添加权限");
         }
+        fillApplicantName(java.util.Collections.singletonList(record));
         return record;
     }
 

@@ -121,7 +121,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         order by i.id desc
     </select>
 
-    <insert id="insertInvestmentProject" parameterType="InvestProject">
+    <!-- R2 P2-2（3-B）：回填自增主键，新增成功后前端据此切编辑态并上传附件
+         （先例：NoticeMapper.insertNotice 同款 useGeneratedKeys） -->
+    <insert id="insertInvestmentProject" parameterType="InvestProject" useGeneratedKeys="true" keyProperty="id">
         insert into citms_investment_project (
             project_id, project_name, project_code, sign_time, company_name, investor_name,
             industry_type, investment_amount, received_amount, paid_amount, project_content,

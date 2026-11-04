@@ -46,7 +46,8 @@
         <el-table-column label="申请类型" width="100">
           <template #default="{ row }"><dict-tag type="citms_apply_type" :value="row.applyType" /></template>
         </el-table-column>
-        <el-table-column prop="applicantId" label="申请人ID" width="100" align="center" />
+        <!-- R2 P2-3（3-C）：内部 ID 转译为姓名；无姓名时回落显示 applicantId -->
+        <el-table-column prop="applicantName" label="申请人" width="120" align="center" :formatter="(row) => row.applicantName || row.applicantId" />
         <el-table-column label="状态" width="100">
           <template #default="{ row }"><dict-tag type="citms_audit_status" :value="row.status" /></template>
         </el-table-column>
@@ -175,7 +176,7 @@
         <el-descriptions-item label="业务类型"><dict-tag type="citms_business_type" :value="detail.businessType" /></el-descriptions-item>
         <el-descriptions-item label="申请类型"><dict-tag type="citms_apply_type" :value="detail.applyType" /></el-descriptions-item>
         <el-descriptions-item label="业务ID">{{ detail.businessId }}</el-descriptions-item>
-        <el-descriptions-item label="申请人ID">{{ detail.applicantId }}</el-descriptions-item>
+        <el-descriptions-item label="申请人">{{ detail.applicantName || detail.applicantId }}</el-descriptions-item>
         <el-descriptions-item label="申请原因" :span="2">{{ detail.applyReason }}</el-descriptions-item>
         <el-descriptions-item label="变更明细" :span="2">{{ detail.changeDetail || '-' }}</el-descriptions-item>
         <el-descriptions-item label="审核结果">

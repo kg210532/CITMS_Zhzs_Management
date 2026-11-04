@@ -2081,3 +2081,90 @@ reporter1 → **admin_citms**（持 delete 位 + data_scope=1）；
 3. `sys_menu` 另有 `2107 附件读操作` 与 `2033` 同 perms（`citms:attachment:list`）—— 既有冗余，
    不属本批次，未动。
 4. 批次 3 / 4 待后续会话（批次 4 仍等业务裁决 D-05/D-06/D-07/D-08/A-03/C-01）。
+
+---
+
+## 2026-11-04 R2 验收修复 · 批次 3（交互与展示类 8 项 · P2-1~P2-5 + P3-1~P3-3）
+
+> 分支 `feature/r2-fix`（未合 master）。执行依据：`docs/acceptance_v1/R4_19项问题编码修复实施计划.md` §批次3，
+> 复核依据：`docs/acceptance_v1/R3_对齐复核与P11阶段Review结论.md`。
+
+### 一、改动清单（31 改 + 4 新增）
+
+**前端（`citms-ui/src/**`，17 改 + 2 新增）**
+| 文件 | 改动 | 对应项 |
+|---|---|---|
+| `views/login/index.vue` | 3 个 placeholder 改 PRD 文案；加「记住密码」复选框、「忘记密码？」链接、底部「联系我们/申请账号」链接（3 个只读说明弹窗）；页脚加「仅记住账号」提示 | 3-A |
+| `utils/auth.js` | 新增独立 key `citms_remembered_account` + `get/set/clearRememberedAccount`（**`clearAuth()` 不清它**） | 3-A |
+| `views/invest/report.vue` | 附件区 `v-if="isEdit && form.id"` → `v-if="form.id"`；新增提示「附件需先保存基本信息后再上传」；`submitForm` 新增成功后自动 `handleEdit({id})` 切编辑态；投资金额列加 `formatWan` | 3-B、3-E |
+| `views/audit/report.vue` | 列表列 `prop="applicantName" label="申请人"`（无姓名回落 id）；明细弹窗「申请人ID」→「申请人」 | 3-C |
+| `views/notice/report.vue` | 列表列 `prop="publisherName" label="发布人"`（无姓名回落 id） | 3-C |
+| `views/dashboard/index.vue` | 6 处金额走 `formatWan`；土地「总面积」`' ㎡'`→`' 亩'` | 3-D、3-E |
+| `views/stat/invest.vue`、`stat/construct.vue`、`stat/land.vue` | KPI 与表格金额列走 `formatWan`；`stat/land.vue` 4 处 `㎡`→`亩` + KPI「总面积」补「(亩)」 | 3-D、3-E |
+| `views/{invest,construct,land,tax}/report.vue`、`views/datacenter/{invest,construct,land}.vue` | 13 处金额列加 `:formatter="row => formatWan(row.xxx)"` | 3-E |
+| `utils/money.js`（**新增**） | `formatMoney` / `formatWan` / `formatAmount`（统一入口）/ `formatAmountText`；空值按 0、负零不留负号 | 3-E |
+| `utils/money.test.js`（**新增**） | `MoneyFormatTest`（前端侧，Node 内置 `node --test`） | 3-E |
+
+**后端（`com.ruoyi.citms` 包，8 改）**
+| 文件 | 改动 | 对应项 |
+|---|---|---|
+| `mapper/citms/InvestProjectMapper.xml` | insert 加 `useGeneratedKeys="true" keyProperty="id"` | 3-B |
+| `controller/InvestProjectController.java` | `add` 改回 `AjaxResult.success("新增成功", id)`（原先 `toAjax(rows)` 不回传新 id） | 3-B |
+| `domain/AuditRecord.java`、`domain/Notice.java` | 新增 `applicantName` / `publisherName`（含 getter/setter）；`@Excel` 列头「申请人ID」「发布人ID」→「申请人」「发布人」 | 3-C |
+| `mapper/citms/AuditMapper.xml`、`NoticeMapper.xml` | 4+4 个查询 LEFT JOIN `sys_user u` 取 `user_name`；resultMap 增映射 | 3-C |
+| `service/impl/AuditServiceImpl.java`、`NoticeServiceImpl.java` | 新增 `fillApplicantName` / `fillPublisherName`，列表 / 导出 / 详情三路都回落「已注销用户(原ID:xxx)」 | 3-C |
+
+**文档与脚本（6 改 + 2 新增）**
+`docs/CITMS_PRD_V1.2.md`（3-G 导出上限、3-H 章节编号、3-A 登录页实施说明）｜`docs/build_v12.py`（章节编号生成串）｜
+`docs/acceptance_v1/R4_…实施计划.md`（3-A~3-I 打勾 + §七 对照总表状态）｜`docs/acceptance_v1/ui_walk2.js`/`ui_walk3.js`/`ui_walk_r4_1.js`/`ui_walk_r4_2.js`（placeholder 选择器）｜
+`docs/acceptance_v1/ui_walk_r4_batch3.js`（**新增**，本批次浏览器走查）｜`scripts/cleanup_probe_data.sql`（**新增**，3-I 清理脚本）
+
+### 二、实测与推算（严格区分）
+
+**实测（浏览器 / DB / 接口 / 单测）**
+- **3-A**：Edge headless 实测 —— placeholder = `请输入账号... / 请输入密码... / 请输入验证码...`；「记住密码」复选框存在；「忘记密码？」存在；底部链接 = `["联系我们","申请账号"]`；三个弹窗文案分别命中「请联系系统管理员重置密码」「系统名称：综合治税数据管理平台…」「本期不支持在线申请账号…」
+- **3-B**：新增态 `attachVisibleBeforeSave=0`（附件区不显示）→ 填必填项保存 → 弹窗标题自动切「编辑招商引资项目」→ `attachVisibleAfterSave=1` + 提示「附件需先保存基本信息后再上传」+「上传附件」按钮
+- **3-C**：审核列表表头「申请人」、首行值「**审核专员**」；公告列表表头「发布人」、首行值「**系统管理员**」；后端日志实证 SQL：`SELECT … , u.user_name AS publisher_name FROM citms_notice i LEFT JOIN sys_user u ON u.user_id = i.publisher_id AND u.del_flag = '0' …` → Total 79
+- **3-D**：首页土地卡「总面积 **2330.8 亩**」（原为 ㎡）
+- **3-E**：首页金额全部 2 位小数 —— 总投资 `418.19 万`、到位资金 `34.25 万`、建设总投资 `142.40 万`、成交总额 `10.36 万`、税额合计 `3.04 万`、区级额 `1.21 万`；前端单测 **7/7 PASS**
+- **3-G/3-H**：PRD 行号复核 —— 9.1 已改导出上限、9.4 已注明上限 20000；第 10 章物理顺序已是 10.2 → 10.3 → 10.4
+- **3-I**：DB 实查**实际存在 4 行残留**（招商 128491 / 土地 32 / 税务 38、3668）→ 执行清理脚本 → 步骤 3 复查残留 **全 0**；删除前已备份 `probe_rows_before.sql`
+- **回归**：§5.3 清单 **22 个 e2e 全绿（0 FAIL）**；`mvn -o -pl ruoyi-admin -am test` **43/43 BUILD SUCCESS**；`vite build` exit 0（2302 模块转换 + `✓ built in 2m 8s`）；浏览器走查 8/8 项
+
+**推算（未直接观测，已标注）**
+1. **千分位在首页看不出来** —— 实测值均 < 1000（`418.19 万`），千分位只在 ≥1000 时出现；其正确性由单测 `formatMoney(1234567.891) → '1,234,567.89'` 覆盖。
+2. **「已注销用户(原ID:xxx)」回落分支未实测** —— 库中 5 个申请人账号 `del_flag` 均为 0，无已注销用户可触发该分支；代码路径已实现但**未在真实数据上跑过**。
+
+### 三、关键判定与方法论修正
+
+1. 🔴 **「记住密码」必须用独立 localStorage key**：`clearAuth()`（登出 / 401）会删 `citms_username`，若复用该 key，勾一次后登出即失效，PRD「下次自动填充账号」名存实亡 → 新增 `citms_remembered_account` 且 `clearAuth()` 不动它。
+2. 🔴 **JOIN `sys_user` 必须加别名**：`sys_user` 自身有 `dept_id`/`user_id`，与 `${params.dataScope}` 生成的 `i.dept_id`/`i.user_id` 同名 → 一律用 `u` 别名 + 限定列 + `u.del_flag='0'`。
+3. 🔴 **3-B 的真正前置在后端**：`toAjax(rows)` 不回传新 id，前端拿不到 `form.id` 就无法切编辑态、附件区永远不出现 → 必须 `useGeneratedKeys` + `AjaxResult.success(msg, id)`（先例 `NoticeMapper.insertNotice`）。
+4. 🔴 **清理脚本的子表匹配必须 `(business_type, business_id)` 成对**：实测 `id=32` 在 LAND 与 CONSTRUCTION/TAX 之间**撞号**（`citms_recycle_bin` 有 2 条 `business_id=32` 但类型不同的合法行）→ 只按 `business_id` 匹配会误删合法数据。
+5. 🔴 **R3 的「探针已不存在」结论不成立**：实测仍有 4 行（R3 复核之后又跑过探针）→ §3-I「复验前复查一次」的要求必须执行，不能照抄前序结论。
+6. **金额只动显示层**：存储恒万元、SQL 一律 `/10000`（→ 亿）不变，单位标签不动 → 只在 `utils/money.js` 加千分位 + 2 位小数。
+7. **`formatAmount` 已实现但页面不接入**：按 PRD 10.1.15 实现并单测覆盖 1 亿临界值，但**接入属 3-F（批次 4，等 D-07）** → 避免批次 4 二次改同一批文件。
+8. **单测放前端侧**：R4 §5.2 允许「前端侧或抽为后端 util」；前端无测试框架，装 vitest 属**新增依赖（红线）** → 用 Node 22 内置 `node --test`（`citms-ui/package.json` 加 `test:unit` 脚本，零新依赖）。
+9. **PRD 载体原地改 V1.2**（用户确认）：§九写「统一写入 V1.3」，但 §3-G/§3-H 给的是 V1.2 行锚点 → 原地改 V1.2，V1.3 留到批次 4 完成时统一出。
+10. **走查脚本路由以 `config/menu.js` 为准**：审核/公告的真实路径是 `/citms/audit`、`/citms/notice`（**不是** `/citms/audit/report`）—— 首跑抓不到表格即此因，改路径后一次通过。
+
+### 四、验收汇总（§5.3 门禁 · 22 个 e2e 全绿）
+
+r4_2 36/36｜r4_3 45/45｜p11_1_cas 13/13｜p11_1b 8/8｜p11_2 8/8｜p11_3 10/10｜p9_1 18/18｜p9_2 18/18｜p9_3 20/20｜p9_4 21/21｜p9_6 87/87｜p4_audit 16/16｜p5fix 23/23｜p7 17/17｜p10_selfcheck 18+1SKIP｜idor PASS｜invest/construct/land/tax/audit/notice 全 PASS｜
+`mvn -o -pl ruoyi-admin -am test` **43/43 BUILD SUCCESS**｜前端单测 **7/7**｜`vite build` exit 0｜浏览器走查 **8/8 项**
+
+### 五、连带适配
+
+- **4 个走查脚本的 placeholder 选择器**（`ui_walk2/3/r4_1/r4_2.js`）必须同步改，否则 §八 复验链（重跑 R2 探针 + `ui_walk3.js`）直接断
+- **`docs/build_v12.py`** 的章节编号生成串同步修正（防止重新生成时复现 P3-1 乱序）
+- **PRD 2.2.1** 新增「实施说明」块，登记三个入口的只读弹窗处置方式（PRD 同步，R4 §3-A 明确要求）
+- **`e2e_audit_test.py:167-169` / `e2e_notice_test.py:149`** 断言 `applicantId`/`publisherId` 存在 → 新增姓名字段**不删原 ID 字段**，两条用例保持绿
+
+### 六、遗留
+
+1. **P10 自检孤儿审核记录 4 条**（`citms_audit_record`：`apply_reason` 以 `P10S_` 开头，`business_id=32/38` 指向**已不存在**的招商行）+ 3 条 `citms_audit_change_detail` → 会出现在审核列表里；不属「验收探针」标记范围，**未动，待裁决**
+2. **审核人ID（`auditorId`）仍显示数字 ID** —— R4 §3-C 只列了申请人 / 发布人，本批次按范围未动（同一张表里申请人显示姓名、审核人显示 ID，属同类不一致）
+3. **「已注销用户(原ID:xxx)」回落分支未实测**（库中无已注销用户，见二·推算 2）
+4. **3-F 动态单位未接入**（`formatAmount` 已就绪，等 D-07 裁决，属批次 4）
+5. `docs/build_v12.py` 是历史一次性生成器，其输出与当前 V1.2 已不同步（本次只修编号乱序），**勿重跑**
+6. 批次 4 六项仍等业务裁决（D-05/D-06/D-07/D-08/A-03/C-01），**本批次一行未动**
