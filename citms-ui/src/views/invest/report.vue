@@ -147,6 +147,12 @@
               <el-input v-model="form.projectAddress" placeholder="请输入" />
             </el-form-item>
           </el-col>
+          <!-- R2 P1-5（4-C）：PRD 字段「邮编」，DDL 列 postal_code，非必填 -->
+          <el-col :span="12">
+            <el-form-item label="邮编" prop="postalCode">
+              <el-input v-model="form.postalCode" placeholder="请输入" />
+            </el-form-item>
+          </el-col>
           <el-col :span="12">
             <el-form-item label="录入单位" prop="inputUnit">
               <el-select v-model="form.inputUnit" placeholder="请选择" style="width:100%">
@@ -162,6 +168,22 @@
           <el-col :span="12">
             <el-form-item label="财务电话" prop="financePhone">
               <el-input v-model="form.financePhone" placeholder="请输入" />
+            </el-form-item>
+          </el-col>
+          <!-- R2 P1-5（4-C）：PRD 字段「开户银行 / 银行账号 / 发票抬头」，DDL 已有列，非必填 -->
+          <el-col :span="12">
+            <el-form-item label="开户银行" prop="bankName">
+              <el-input v-model="form.bankName" placeholder="请输入" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="银行账号" prop="bankAccount">
+              <el-input v-model="form.bankAccount" placeholder="请输入" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="发票抬头" prop="invoiceTitle">
+              <el-input v-model="form.invoiceTitle" placeholder="请输入" />
             </el-form-item>
           </el-col>
           <el-col :span="12">
@@ -182,6 +204,23 @@
           <el-col :span="12">
             <el-form-item label="总承包合同额(万元)" prop="generalContractorContract">
               <el-input-number v-model="form.generalContractorContract" :min="0" :precision="2" :step="1" controls-position="right" style="width:100%" />
+            </el-form-item>
+          </el-col>
+          <!-- R2 P1-5（4-C）：PRD 字段「总承包单位已收/已付项目款」「总承包单位录入单位」，
+               DDL 列 general_contractor_received / _paid / _input_unit 已存在，非必填 -->
+          <el-col :span="12">
+            <el-form-item label="总包已收项目款(万元)" prop="generalContractorReceived">
+              <el-input-number v-model="form.generalContractorReceived" :min="0" :precision="2" :step="1" controls-position="right" style="width:100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="总包已付项目款(万元)" prop="generalContractorPaid">
+              <el-input-number v-model="form.generalContractorPaid" :min="0" :precision="2" :step="1" controls-position="right" style="width:100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="总包录入单位" prop="generalContractorInputUnit">
+              <el-input v-model="form.generalContractorInputUnit" placeholder="请输入" />
             </el-form-item>
           </el-col>
           <el-col :span="12">
@@ -232,6 +271,12 @@
           <el-col :span="12">
             <el-form-item label="拟签合同">
               <el-switch v-model="form.isIntendedContract" :active-value="1" :inactive-value="0" />
+            </el-form-item>
+          </el-col>
+          <!-- R2 P1-5（4-C）：PRD 字段「项目总体概况」，DDL 列 project_content，非必填，长文本 -->
+          <el-col :span="24">
+            <el-form-item label="项目总体概况" prop="projectContent">
+              <el-input v-model="form.projectContent" type="textarea" :rows="3" placeholder="请输入项目总体概况" />
             </el-form-item>
           </el-col>
           <el-col :span="24">
@@ -349,7 +394,10 @@ const defaultForm = () => ({
   contactPerson: '', contactPhone: '',
   generalContractorPerson: '', generalContractorContract: 0, progressInvestment: 0, projectStatus: 'IN_TALK',
   auditStatus: 'DRAFT', signTime: '', generalContractorProgress: '', companyName: '', constructionUnitName: '',
-  agreementContent: '', isCompleted: 0, isIntendedContract: 0
+  agreementContent: '', isCompleted: 0, isIntendedContract: 0,
+  // R2 P1-5（4-C）：PRD 8 个缺失字段，DDL 列已就绪，全部非必填（金额留 null 表示「未填」而非 0）
+  postalCode: '', bankName: '', bankAccount: '', invoiceTitle: '', projectContent: '',
+  generalContractorReceived: null, generalContractorPaid: null, generalContractorInputUnit: ''
 })
 const form = reactive(defaultForm())
 const formRef = ref(null)
