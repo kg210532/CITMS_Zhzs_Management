@@ -38,6 +38,7 @@ import com.ruoyi.citms.service.ILandTransferService;
 import com.ruoyi.citms.service.IRecycleService;
 import com.ruoyi.citms.util.AuditStatusGuard;
 import com.ruoyi.citms.util.ExportLimits;
+import com.ruoyi.citms.util.StatusTransitionGuard;
 import com.github.pagehelper.PageHelper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -59,6 +60,10 @@ public class LandTransferServiceImpl implements ILandTransferService
     // P9-4: 回收站快照
     @Autowired
     private IRecycleService recycleService;
+
+    // R2 P1-9（4-E）：状态流转守卫 —— 土地走 transfer_status 链（挂牌→成交→签约→付款→完结，可流拍）
+    @Autowired
+    private StatusTransitionGuard statusTransitionGuard;
 
     /** 最近一次导入的错误报告文件（thread-level, for controller download then clear） */
     private final ThreadLocal<File> importErrorReport = new ThreadLocal<>();
@@ -165,7 +170,13 @@ public class LandTransferServiceImpl implements ILandTransferService
         {
             throw new ServiceException("您没有该数据的权限，请联系管理员添加权限");
         }
+        // R2 P1-9（4-E）：先取库内流转状态，作为校验起点（copyProperties 之后就被覆盖了）
+        String oldStatus = existing.getTransferStatus();
         BeanUtils.copyProperties(landTransfer, existing, getNullPropertyNames(landTransfer));
+        // R2 P1-9（4-E）：状态流转校验（土地无挂起态，只校验正向链路：挂牌→成交→签约→付款→完结/流拍）
+        existing.setPrevStatus(statusTransitionGuard.check("LAND", "土地项目", oldStatus,
+                landTransfer.getTransferStatus() != null ? landTransfer.getTransferStatus() : oldStatus,
+                existing.getPrevStatus()));
         // R2 P0-2：审核态是流程态，业务表单不得写入 ——
         // 允许回写 DRAFT/REJECTED；传 APPROVED 则回退为库内真值（并记 warn 留痕）
         existing.setAuditStatus(AuditStatusGuard.applyOnEdit(

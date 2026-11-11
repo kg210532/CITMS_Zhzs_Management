@@ -60,6 +60,8 @@
         <el-table-column type="index" label="#" width="50" align="center" />
         <el-table-column prop="projectCode" label="项目编号" width="150" />
         <el-table-column prop="projectName" label="项目名称" min-width="160" show-overflow-tooltip />
+        <!-- R2 P1-6（4-D）：PRD 要求的「公司注册名」列，实体/DDL 已有 company_name -->
+        <el-table-column prop="companyName" label="公司注册名" min-width="160" show-overflow-tooltip />
         <el-table-column label="行业类别" width="110">
           <template #default="{ row }"><dict-tag type="citms_industry" :value="row.industryType" /></template>
         </el-table-column>
@@ -75,6 +77,8 @@
           <template #default="{ row }"><dict-tag type="citms_audit_status" :value="row.auditStatus" /></template>
         </el-table-column>
         <el-table-column prop="financePerson" label="财务负责人" width="110" />
+        <!-- R2 P1-6（4-D）：PRD 要求的「签约时间」列，实体/DDL 已有 sign_time -->
+        <el-table-column prop="signTime" label="签约时间" width="120" />
         <el-table-column prop="createTime" label="创建时间" width="160" />
         <el-table-column label="操作" width="220" fixed="right" align="center">
           <template #default="{ row }">

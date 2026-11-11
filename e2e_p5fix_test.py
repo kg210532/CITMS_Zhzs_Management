@@ -23,6 +23,8 @@
 import os
 import urllib.request, urllib.parse, http.cookiejar, json, os, sys, uuid, time, subprocess
 
+from e2e_seed import import_from_payload  # R2 P1-3（4-F）：土地/税务造数改走导入
+
 os.environ["no_proxy"] = "*"; os.environ["NO_PROXY"] = "*"
 BASE = os.environ.get("CITMS_BASE", "http://127.0.0.1:8081")
 SQL = ("docker exec citms-mysql mysql -uroot -ppassword --default-character-set=utf8mb4 "
@@ -260,8 +262,14 @@ try:
         print("  -- %s(%s) --" % (cn, mod))
         addpayload = dict(addpayload)
 
-        st, code, msg = module_add(openers["reporter1"], mod, addpayload)
-        check("C0[%s] 新增业务记录成功" % cn, code == 0, "code=%s msg=%s" % (code, (msg or "")[:36]))
+        if mod in ("land", "tax"):
+            # R2 P1-3（4-F）：土地/税务的「手填新增」已关闭（裁决 A-03），造数改走导入；
+            # 本段验的是 version 乐观锁，与写入口无关，故断言保持不变。
+            code, msg = import_from_payload(openers["reporter1"], mod, addpayload)
+        else:
+            st, code, msg = module_add(openers["reporter1"], mod, addpayload)
+        check("C0[%s] 创建业务记录成功（土地/税务经导入）" % cn, code == 0,
+              "code=%s msg=%s" % (code, (msg or "")[:36]))
         if code != 0:
             continue
 

@@ -84,6 +84,69 @@ def find_row(rows, name):
             return r
     return None
 
+
+# ---------- 导入造数（R2 P1-3 / 4-F：手填新增已按裁决 A-03 关闭，导入成为唯一写入口） ----------
+def build_multipart(file_name, file_bytes, update_support):
+    boundary = "----e2elandboundary"
+    parts = [
+        b"--" + boundary.encode(),
+        ('Content-Disposition: form-data; name="file"; filename="%s"' % file_name).encode(),
+        b"Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        b"",
+        file_bytes,
+        b"--" + boundary.encode(),
+        b'Content-Disposition: form-data; name="updateSupport"',
+        b"",
+        str(update_support).lower().encode(),
+        b"--" + boundary.encode() + b"--",
+        b"",
+    ]
+    return b"\r\n".join(parts), boundary
+
+
+def get_land_template(opener):
+    """下载导入模板（用有权限的会话下载；越权校验时复用同一份字节，避免把 403 当成模板）"""
+    st, ct, body = req(opener, "GET", "/citms/land/importTemplate", is_export=True)
+    if not isinstance(body, (bytes, bytearray)) or body[:2] != b"PK":
+        return None
+    return body
+
+
+def import_land(opener, values_by_header, template_bytes=None):
+    """按**服务端下载到的模板真实列序**填一行再导入。
+
+    不硬编码列序：模板由 ExcelUtil 依实体 @Excel 注解生成，列序可能随实体调整而变；
+    用表头文案映射可以避免「列错位 → 数据串到别的字段」这类隐蔽错误。
+    """
+    try:
+        import io
+        import openpyxl
+    except Exception:
+        return None, "openpyxl 不可用"
+    body = template_bytes if template_bytes is not None else get_land_template(opener)
+    if body is None:
+        return None, "模板下载失败（无权限或服务不可用）"
+    wb = openpyxl.load_workbook(io.BytesIO(body))
+    ws = wb.active
+    headers = [("" if c.value is None else str(c.value)).strip() for c in ws[1]]
+    ws.append([values_by_header.get(h, "") for h in headers])
+    buf = io.BytesIO()
+    wb.save(buf)
+    payload, boundary = build_multipart("land_import.xlsx", buf.getvalue(), False)
+    r = urllib.request.Request(BASE + "/citms/land/importData", data=payload, method="POST", headers={
+        "X-Requested-With": "XMLHttpRequest",
+        "Content-Type": "multipart/form-data; boundary=" + boundary,
+    })
+    try:
+        raw = opener.open(r, timeout=30).read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        raw = e.read().decode("utf-8", "replace")
+    try:
+        j = json.loads(raw)
+        return j.get("code"), j.get("msg")
+    except Exception:
+        return None, raw[:200]
+
 print("=" * 70)
 print("P3 土地出让 端到端验证")
 print("=" * 70)
@@ -111,7 +174,7 @@ for u, (rk, scope) in roles.items():
         initial[u] = None
         print(f"  {u:12s} 登录=FAIL code={code} msg={msg}")
 
-print("\n[2] reporter1 新增")
+print("\n[2] reporter1 写数据（R2 P1-3 / 4-F：手填新增已按裁决 A-03 关闭 → 造数改走导入）")
 TEST_NAME = "E2E自动化测试地块_土地"
 payload = {
     "plotName": TEST_NAME, "landNature": "INDUSTRIAL", "supplyMethod": "LISTING",
@@ -119,8 +182,23 @@ payload = {
     "transactionPrice": "1000.00", "paidAmount": "300.00",
     # transferStatus / paymentStatus / auditStatus 留空，验证 service 自动填充
 }
+# 2a. 手填新增应被服务端拒绝（4-F 的正向断言，不是失败）
 st, code, msg = add(openers["reporter1"], payload)
-print(f"  新增 HTTP={st} code={code} msg={msg}")
+manual_closed = (code != 0) or (st in (403, 302))
+print(f"  2a 手填新增 HTTP={st} code={code} msg={msg} -> {'已关闭(符合预期)' if manual_closed else '⚠️ 仍可手填(异常!)'}")
+
+# 2b. 通过导入造数（本期唯一写入口）
+imp_code, imp_msg = import_land(openers["reporter1"], {
+    "地块名称": TEST_NAME,
+    "地块性质": "INDUSTRIAL",
+    "供地方式": "LISTING",
+    "土地位置": "测试区土地路1号",
+    "土地面积(亩)": "50.00",
+    "土地受让单位": "测试受让单位有限公司",
+    "出让总金额(万元)": "1000.00",
+    "已缴纳金额(万元)": "300.00",
+})
+print(f"  2b 导入造数 code={imp_code} msg={imp_msg}")
 _, _, rows = get_list(openers["reporter1"])
 nr = find_row(rows, TEST_NAME)
 new_id = nr.get("id") if nr else None
@@ -146,10 +224,20 @@ print("\n[4] reporter1 导出")
 st, size, ct = export(openers["reporter1"])
 print(f"  导出 HTTP={st} ContentType={ct} 字节={size} -> {'OK' if size>0 else 'FAIL'}")
 
-print("\n[5] 负向：viewer1（只读角色）尝试新增，应被拒绝")
+print("\n[5] 负向：viewer1（只读角色）尝试写数据，应被拒绝")
 st, code, msg = add(openers["viewer1"], {"plotName": "越权新增_应失败", "transferee": "x", "landLocation": "x"})
 refused = (code != 0) or (st in (403, 302))
-print(f"  viewer1 新增 HTTP={st} code={code} msg={msg} -> {'已拒绝(符合预期)' if refused else '⚠️ 未拒绝(异常!)'}")
+print(f"  viewer1 手填新增 HTTP={st} code={code} msg={msg} -> {'已拒绝(符合预期)' if refused else '⚠️ 未拒绝(异常!)'}")
+# 手填关闭后「拒绝」的原因可能是手填关闭而非权限 → 再对**导入**补一次越权断言
+# （导入是本期唯一写入口，viewer1 无 citms:land:report，必须被拒）
+# 注意：模板用 reporter1 的会话来下载——若用 viewer1 下载会被 403，拿到的不是 xlsx，
+# openpyxl 会抛 BadZipFile，那样就把「权限校验」测成了「文件格式异常」。
+tmpl = get_land_template(openers["reporter1"])
+v_code, v_msg = import_land(openers["viewer1"], {"地块名称": "越权导入_应失败", "土地受让单位": "x",
+                                                "土地位置": "x", "地块性质": "INDUSTRIAL",
+                                                "供地方式": "LISTING"}, tmpl)
+refused = refused and (v_code != 0)
+print(f"  viewer1 导入 code={v_code} msg={v_msg} -> {'已拒绝(权限生效)' if v_code != 0 else '⚠️ 未拒绝(越权异常!)'}")
 
 print("\n[6] 新增后 数据权限隔离复测（增量断言）")
 expect_delta = {"reporter1": 1, "leader1": 1, "viewer1": 0, "auditor1": 1, "analyst1": 1, "admin_citms": 1}
@@ -178,5 +266,5 @@ for u in roles:
     print(f"  {u:12s} 删除后={total} 期望={initial[u]} -> {'OK' if ok else 'WARN'}")
 
 print("\n" + "=" * 70)
-print("结果: " + ("PASS ✅" if (allok and allok2 and refused and new_id) else "CHECK ABOVE ⚠️"))
+print("结果: " + ("PASS ✅" if (allok and allok2 and refused and new_id and manual_closed) else "CHECK ABOVE ⚠️"))
 print("=" * 70)

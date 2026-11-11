@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.citms.mapper.StatusTransitionMapper">
+
+    <!-- 显式 resultMap：本项目 mybatis 关闭了下划线转驼峰，必须逐列声明 -->
+    <resultMap type="com.ruoyi.citms.domain.StatusTransition" id="StatusTransitionResult">
+        <id     column="id"              property="id"/>
+        <result column="business_type"   property="businessType"/>
+        <result column="from_status"     property="fromStatus"/>
+        <result column="to_status"       property="toStatus"/>
+        <result column="need_audit"      property="needAudit"/>
+        <result column="flow_direction"  property="flowDirection"/>
+        <result column="is_allowed"      property="isAllowed"/>
+        <result column="create_time"     property="createTime"/>
+    </resultMap>
+
+    <select id="selectByBusinessType" resultMap="StatusTransitionResult">
+        select id, business_type, from_status, to_status, need_audit,
+               flow_direction, is_allowed, create_time
+        from citms_status_transition
+        where business_type = #{businessType}
+        order by flow_direction, from_status, to_status
+    </select>
+
+</mapper>

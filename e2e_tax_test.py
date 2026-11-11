@@ -88,6 +88,11 @@ def find_row(rows, tax_id_number):
     return None
 
 
+# 导入模板表头（与 TaxData 实体 @Excel 注解顺序一致；本期造数唯一入口就是导入）
+TAX_XLSX_HEADERS = ["企业ID", "纳税人名称", "纳税人识别号", "税款所属期", "税种",
+                    "实缴金额(万元)", "区县级金额(万元)", "纳税年度", "纳税月份", "上报人ID", "上报时间", "审核状态"]
+
+
 # ---------- 残留清理 ----------
 # 背景：citms_tax_data 的唯一键 uk_tax_triple = (tax_id_number, tax_period, tax_type)
 # **不含 is_deleted**，而业务侧删除是逻辑删除（is_deleted=1）。因此：
@@ -197,7 +202,7 @@ for u, (rk, scope) in roles.items():
         initial[u] = None
         print(f"  {u:12s} 登录=FAIL code={code} msg={msg}")
 
-print("\n[2] reporter1 新增")
+print("\n[2] reporter1 新增（R2 P1-3 / 4-F：手填新增已按裁决 A-03 关闭 → 造数改走导入）")
 TEST_TIN = "E2ETAX0012026"
 payload = {
     "enterpriseName": "E2E税务测试企业_自动",
@@ -210,8 +215,15 @@ payload = {
     "districtAmount": "222.22",
     # auditStatus 留空 -> service 自动填充 DRAFT
 }
+# 2a. 手填新增应被服务端拒绝（这是 4-F 的正向断言，不是失败）
 st, code, msg = add(openers["reporter1"], payload)
-print(f"  新增 HTTP={st} code={code} msg={msg}")
+manual_closed = (code != 0) or (st in (403, 302))
+print(f"  2a 手填新增 HTTP={st} code={code} msg={msg} -> {'已关闭(符合预期)' if manual_closed else '⚠️ 仍可手填(异常!)'}")
+
+# 2b. 通过导入造数（本期唯一写入口）
+row_new = ["", payload["enterpriseName"], TEST_TIN, "2026-01", "VAT", "555.55", "222.22", "2026", "1", "", "", "DRAFT"]
+imp_code, imp_msg = import_file(openers["reporter1"], build_xlsx(TAX_XLSX_HEADERS, [row_new]), False)
+print(f"  2b 导入造数 code={imp_code} msg={imp_msg}")
 _, _, rows = get_list(openers["reporter1"])
 nr = find_row(rows, TEST_TIN)
 new_id = nr.get("id") if nr else None
@@ -236,10 +248,16 @@ print("\n[4] reporter1 导出")
 st, size, ct = export(openers["reporter1"])
 print(f"  导出 HTTP={st} ContentType={ct} 字节={size} -> {'OK' if size>0 else 'FAIL'}")
 
-print("\n[5] 负向：viewer1（只读角色）尝试新增，应被拒绝")
+print("\n[5] 负向：viewer1（只读角色）尝试写数据，应被拒绝")
 st, code, msg = add(openers["viewer1"], {"enterpriseName": "越权新增_应失败", "taxIdNumber": "X999", "taxPeriod": "2026-01", "taxType": "VAT"})
 refused = (code != 0) or (st in (403, 302))
-print(f"  viewer1 新增 HTTP={st} code={code} msg={msg} -> {'已拒绝(符合预期)' if refused else '⚠️ 未拒绝(异常!)'}")
+print(f"  viewer1 手填新增 HTTP={st} code={code} msg={msg} -> {'已拒绝(符合预期)' if refused else '⚠️ 未拒绝(异常!)'}")
+# 手填关闭后，「拒绝」的原因可能变成手填关闭而非权限；为避免把权限缺陷掩盖掉，
+# 再对**导入**做一次越权断言（导入是本期唯一写入口，viewer1 无 citms:tax:report 必须 403）
+vx = build_xlsx(TAX_XLSX_HEADERS, [["", "越权导入_应失败", "X999888", "2026-01", "VAT", "1.00", "0.10", "2026", "1", "", "", "DRAFT"]])
+v_code, v_msg = import_file(openers["viewer1"], vx, False)
+refused = refused and (v_code != 0)
+print(f"  viewer1 导入 HTTP-code={v_code} msg={v_msg} -> {'已拒绝(权限生效)' if v_code != 0 else '⚠️ 未拒绝(越权异常!)'}")
 
 print("\n[6] 新增后 数据权限隔离复测（增量断言）")
 expect_delta = {"reporter1": 1, "leader1": 1, "viewer1": 0, "auditor1": 1, "analyst1": 1, "admin_citms": 1}
@@ -269,8 +287,7 @@ for u in roles:
 
 # ---------- [9] 税务专属：三元组去重导入 ----------
 print("\n[9] 税务专属：导入三元组去重（uk_tax_triple）")
-XLSX_HEADERS = ["企业ID", "纳税人名称", "纳税人识别号", "税款所属期", "税种",
-                "实缴金额(万元)", "区县级金额(万元)", "纳税年度", "纳税月份", "上报人ID", "上报时间", "审核状态"]
+XLSX_HEADERS = TAX_XLSX_HEADERS  # 表头常量已提到模块级（[2] 造数也用它）
 
 # 取 admin 列表第一条，复用其真实三元组（用于证明对既有数据也能去重）
 _, _, admin_rows = get_list(openers["admin_citms"])
@@ -329,7 +346,7 @@ else:
 purge_e2e_rows()
 
 print("\n" + "=" * 70)
-core_ok = (allok and allok2 and refused and new_id)
+core_ok = (allok and allok2 and refused and new_id and manual_closed)
 result = "PASS ✅" if (core_ok and imp_ok) else ("CORE PASS / IMPORT SKIP ⚠️" if (core_ok and not imp_ok) else "CHECK ABOVE ⚠️")
 print("结果: " + result)
 print("=" * 70)

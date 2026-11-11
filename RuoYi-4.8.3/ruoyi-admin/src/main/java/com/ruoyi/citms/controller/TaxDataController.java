@@ -73,7 +73,10 @@ public class TaxDataController extends BaseController
     @PostMapping("/add")
     public AjaxResult add(TaxData taxData)
     {
-        return toAjax(taxDataService.insertTaxData(taxData));
+        // R2 P1-3（4-F）：按裁决 A-03 方案①关闭「手填新增」入口（同 LandTransferController）。
+        // 依据：PRD 明确税务数据本期「仅预留上报入口、不交付表单」，且「保留导入」。
+        // 导入（/importData → importTaxData）走独立方法，不受影响；编辑保留用于修正与审核回流。
+        return AjaxResult.error("本期不开放手填表单，请使用「导入」上报税务数据");
     }
 
     /** 编辑 */

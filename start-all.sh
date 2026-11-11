@@ -222,12 +222,49 @@ if [ "$REBUILD" = "1" ]; then
       exit 1
     fi
   fi
+
+  # ---- 重建运行期依赖目录（2026-11-11 修复）----
+  # 启动后端用的是 `-cp target/classes:target/lib/*`，而 `mvn clean` 会把 target/lib 一起删掉，
+  # 且本工程 pom 里没有任何插件会在 package 阶段重建它（无 maven-dependency-plugin）。
+  # 后果：--rebuild 后 target/lib 为空 → 启动报
+  #   Exception in thread "main" java.lang.NoClassDefFoundError: org/springframework/boot/SpringApplication
+  # 然后干等 90s 超时（现象极像代码坏了，实际是 classpath 缺 jar）。
+  # 修法：直接从刚打好的 fat jar 里解出 BOOT-INF/lib，保证与运行时依赖完全一致、纯离线。
+  # ⚠️ 必须排除 ruoyi-common/framework/system/quartz 的模块 jar：这几个模块的 target/classes
+  #    已在 classpath 里，jar 再进 lib 会让 MyBatis 把同一份 Mapper XML 扫两遍 →
+  #    "Result Maps collection already contains key ... SysConfigResult" 启动即崩。
+  step "重建运行期依赖目录 target/lib（从 fat jar 解出）"
+  rm -rf "$BASE/RuoYi-4.8.3/ruoyi-admin/target/lib"
+  mkdir -p "$BASE/RuoYi-4.8.3/ruoyi-admin/target/lib"
+  ( cd "$BASE/RuoYi-4.8.3/ruoyi-admin/target/lib" \
+    && unzip -j -o ../ruoyi-admin.jar 'BOOT-INF/lib/*.jar' \
+         -x 'BOOT-INF/lib/ruoyi-common-*' 'BOOT-INF/lib/ruoyi-framework-*' \
+            'BOOT-INF/lib/ruoyi-system-*' 'BOOT-INF/lib/ruoyi-quartz-*' >/dev/null 2>&1 )
+  LIB_CNT=$(ls "$BASE/RuoYi-4.8.3/ruoyi-admin/target/lib" 2>/dev/null | wc -l | tr -d ' ')
+  if [ "$LIB_CNT" -gt 0 ]; then
+    ok "target/lib 已重建（${LIB_CNT} 个 jar）"
+  else
+    err "target/lib 重建失败（0 个 jar），后端必然起不来"
+    dim "手动修复：cd $BASE/RuoYi-4.8.3/ruoyi-admin/target && mkdir -p lib && (cd lib && unzip -j -o ../ruoyi-admin.jar 'BOOT-INF/lib/*.jar')"
+    exit 1
+  fi
 fi
 
 if [ "$DO_BACKEND" = "1" ] && [ ! -f "$JAR" ]; then
   err "未找到后端 jar：$JAR"
   dim "修复：bash start-all.sh --rebuild"
   exit 1
+fi
+
+# 预检：启动用的 classpath 依赖 target/lib，为空则直接失败（不要干等 90s 超时）
+if [ "$DO_BACKEND" = "1" ]; then
+  LIB_CNT=$(ls "$BASE/RuoYi-4.8.3/ruoyi-admin/target/lib" 2>/dev/null | wc -l | tr -d ' ')
+  if [ "$LIB_CNT" -eq 0 ]; then
+    err "运行期依赖目录为空：RuoYi-4.8.3/ruoyi-admin/target/lib"
+    dim "现象会是 NoClassDefFoundError: org/springframework/boot/SpringApplication，然后 90s 超时"
+    dim "修复：cd RuoYi-4.8.3/ruoyi-admin/target && mkdir -p lib && (cd lib && unzip -j -o ../ruoyi-admin.jar 'BOOT-INF/lib/*.jar')"
+    exit 1
+  fi
 fi
 
 if [ "$DO_FRONTEND" = "1" ]; then

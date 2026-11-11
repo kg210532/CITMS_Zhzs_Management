@@ -30,6 +30,7 @@ import com.ruoyi.citms.service.IInvestProjectService;
 import com.ruoyi.citms.service.IRecycleService;
 import com.ruoyi.citms.util.AuditStatusGuard;
 import com.ruoyi.citms.util.ExportLimits;
+import com.ruoyi.citms.util.StatusTransitionGuard;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.ruoyi.citms.util.ImportErrorFormatter;
@@ -54,6 +55,10 @@ public class InvestProjectServiceImpl implements IInvestProjectService
     // P9-4: 回收站快照
     @Autowired
     private IRecycleService recycleService;
+
+    // R2 P1-9（4-E）：状态流转守卫 —— 规则来自 citms_status_transition，禁止跨级回退
+    @Autowired
+    private StatusTransitionGuard statusTransitionGuard;
 
     @Override
     @DataScope(deptAlias = "i", userAlias = "i")
@@ -153,8 +158,15 @@ public class InvestProjectServiceImpl implements IInvestProjectService
         {
             throw new ServiceException("您没有该数据的权限，请联系管理员添加权限");
         }
+        // R2 P1-9（4-E）：先取库内状态，作为流转校验的起点（copyProperties 之后就被覆盖了）
+        String oldStatus = existing.getProjectStatus();
         // 仅用入参中的非空字段覆盖，避免部分更新把其他列置空
         BeanUtils.copyProperties(investProject, existing, getNullPropertyNames(investProject));
+        // R2 P1-9（4-E）：状态流转校验 + prev_status 维护
+        // 非法流转（如 在谈→投产 跨级、暂停→投产 跨级回退）直接抛异常，不落库
+        existing.setPrevStatus(statusTransitionGuard.check("INVESTMENT", "招商项目", oldStatus,
+                investProject.getProjectStatus() != null ? investProject.getProjectStatus() : oldStatus,
+                existing.getPrevStatus()));
         // R2 P0-2：审核态是流程态，业务表单不得写入 ——
         // 允许回写 DRAFT/REJECTED；传 APPROVED 则回退为库内真值（并记 warn 留痕）
         existing.setAuditStatus(AuditStatusGuard.applyOnEdit(

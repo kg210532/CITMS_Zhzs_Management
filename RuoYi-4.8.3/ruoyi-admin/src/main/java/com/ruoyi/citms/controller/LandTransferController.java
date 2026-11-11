@@ -73,7 +73,13 @@ public class LandTransferController extends BaseController
     @PostMapping("/add")
     public AjaxResult add(LandTransfer landTransfer)
     {
-        return toAjax(landTransferService.insertLandTransfer(landTransfer));
+        // R2 P1-3（4-F）：按裁决 A-03 方案①关闭「手填新增」入口。
+        // 依据：PRD §1.5 / 2.1 / 2.2.3(3)(4) / 10.4 四处写明土地出让「仅预留上报入口
+        // （按钮置灰/占位），不交付表单」，且明确「保留导入」。
+        // 因此：手填新增一律拒绝；导入（/importData → importLandTransfer）走独立方法，不受影响。
+        // 编辑（/edit）**保留**：用于修正导入数据与审核回流，不属「手填新增」范畴；
+        // 若后续裁决要求彻底禁写，在此并同 /edit 加守卫即可（一行）。
+        return AjaxResult.error("本期不开放手填表单，请使用「导入」上报土地数据");
     }
 
     /** 编辑 */

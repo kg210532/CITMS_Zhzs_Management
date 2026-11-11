@@ -8,6 +8,8 @@
 import os
 import urllib.request, urllib.parse, http.cookiejar, json, sys, time
 
+from e2e_seed import import_from_payload  # R2 P1-3（4-F）：土地/税务造数改走导入
+
 BASE = os.environ.get("CITMS_BASE", "http://127.0.0.1:8081")
 PASSED, FAILED = 0, 0
 
@@ -289,9 +291,16 @@ print("\n[5] 回收站 delete→snapshot→restore→purge")
 TS = time.strftime("%H%M%S")
 
 def add_and_find(prefix, form):
-    st, j = s_adm.post(prefix + "/add", form)
-    check(f"{prefix} add code=0", j.get("code") == 0, str(j)[:200])
     key, val = form.pop("_findkey", None), form.pop("_findval", None)
+    if prefix in ("/citms/tax", "/citms/land"):
+        # R2 P1-3（4-F）：土地/税务的手填新增已关闭（裁决 A-03）→ 造数改走导入；
+        # 本用例验的是回收站链路，与写入口无关，断言保持原样。
+        mod = prefix.rsplit("/", 1)[-1]
+        code, msg = import_from_payload(s_adm.opener, mod, form)
+        check(f"{prefix} import code=0", code == 0, str(msg)[:200])
+    else:
+        st, j = s_adm.post(prefix + "/add", form)
+        check(f"{prefix} add code=0", j.get("code") == 0, str(j)[:200])
     st, j = s_adm.get(prefix + "/list?pageNum=1&pageSize=20")
     return find_row(j.get("rows", []), key, val)
 

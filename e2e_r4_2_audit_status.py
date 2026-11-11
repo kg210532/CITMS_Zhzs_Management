@@ -19,6 +19,8 @@ import os
 os.environ["no_proxy"] = "*"; os.environ["NO_PROXY"] = "*"
 import urllib.request, urllib.parse, http.cookiejar, json, subprocess, sys
 
+from e2e_seed import import_from_payload  # R2 P1-3（4-F）：土地/税务造数改走导入
+
 BASE = os.environ.get("CITMS_BASE", "http://127.0.0.1:8081")
 PID = os.getpid()
 PASSED, FAILED = 0, 0
@@ -131,18 +133,27 @@ for name, table, addp, listp, editp, keycol, keyval, form in MODULES:
     print("\n[1-B.%s] %s" % (name, name))
     payload = dict(form)
     payload["auditStatus"] = "APPROVED"          # ← 伪造审核通过
-    st, j = jpost(op_rep, addp, payload)
-    check("%s 新增带 APPROVED → 接口 code=0" % name, j.get("code") == 0, str(j)[:160])
+    if name in ("土地", "税务"):
+        # R2 P1-3（4-F）：土地/税务的手填新增入口已关闭 —— 该模块已无法经 add 伪造审核态，
+        # 这比「防伪生效」更彻底。造数改走导入，且导入文件里同样塞 APPROVED，
+        # 用来验证**导入路径也挡得住**（service 层 AuditStatusGuard 无条件置 DRAFT）。
+        st, j = jpost(op_rep, addp, payload)
+        check("%s 手填新增已关闭（4-F）→ 伪造路径消失" % name, j.get("code") != 0, str(j)[:160])
+        code, imsg = import_from_payload(op_rep, addp.split("/")[2], payload)
+        check("%s 导入造数（文件内带 APPROVED）" % name, code == 0, str(imsg)[:160])
+    else:
+        st, j = jpost(op_rep, addp, payload)
+        check("%s 新增带 APPROVED → 接口 code=0" % name, j.get("code") == 0, str(j)[:160])
 
     rowid = sql("SELECT id FROM %s WHERE %s='%s' ORDER BY id DESC LIMIT 1" % (table, keycol, keyval))
-    check("%s 新增后有落库行" % name, bool(rowid), "rowid=%r" % rowid)
+    check("%s 造数后有落库行" % name, bool(rowid), "rowid=%r" % rowid)
 
     if not rowid:
         continue
 
-    # ① 新增：落库必须是 DRAFT
+    # ① 新增/导入：落库必须是 DRAFT
     db_status = sql("SELECT audit_status FROM %s WHERE id=%s" % (table, rowid))
-    check("%s 新增伪造 APPROVED → 落库 DRAFT" % name, db_status == "DRAFT",
+    check("%s 伪造 APPROVED → 落库 DRAFT" % name, db_status == "DRAFT",
           "落库=%r（期望 DRAFT）" % db_status)
 
     # ② 编辑：把库内状态改成 APPROVED（模拟已审核通过），再带 APPROVED 编辑 → 应保持 APPROVED

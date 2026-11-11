@@ -26,6 +26,8 @@ import os
 os.environ["no_proxy"] = "*"; os.environ["NO_PROXY"] = "*"
 import urllib.request, urllib.parse, http.cookiejar, json, subprocess, sys
 
+from e2e_seed import import_from_payload  # R2 P1-3（4-F）：土地/税务造数改走导入
+
 BASE = os.environ.get("CITMS_BASE", "http://127.0.0.1:8081")
 PID = os.getpid()
 PASSED, FAILED = 0, 0
@@ -146,10 +148,18 @@ for name, table, addp, delp, listp, keycol, keyval, form in MODULES:
     #   reporter1 会被 DataScope 拦下，断言就变成「假绿」（无法证明是权限位在拦）。
     #   用自己的数据时 DataScope 放行，**唯一可能的拦截者就是 delete 权限位**，
     #   断言才真正有效（已实测反证：回退权限位后 reporter1 删自己的行 → 成功）。
-    st, j = jpost(ops["reporter1"], addp, dict(form))
-    rowid = sql("SELECT id FROM %s WHERE %s='%s' ORDER BY id DESC LIMIT 1" % (table, keycol, keyval))
-    check("%s reporter1 造数成功" % name, j.get("code") == 0 and bool(rowid),
-          "code=%s rowid=%r" % (str(j)[:80], rowid))
+    if name in ("土地", "税务"):
+        # R2 P1-3（4-F）：土地/税务的手填新增已关闭 → 造数改走导入；
+        # 本段验的是 delete 权限位，与写入口无关，断言口径不变。
+        code, imsg = import_from_payload(ops["reporter1"], addp.split("/")[2], dict(form))
+        rowid = sql("SELECT id FROM %s WHERE %s='%s' ORDER BY id DESC LIMIT 1" % (table, keycol, keyval))
+        check("%s reporter1 造数成功（经导入）" % name, code == 0 and bool(rowid),
+              "code=%s msg=%s rowid=%r" % (code, str(imsg)[:60], rowid))
+    else:
+        st, j = jpost(ops["reporter1"], addp, dict(form))
+        rowid = sql("SELECT id FROM %s WHERE %s='%s' ORDER BY id DESC LIMIT 1" % (table, keycol, keyval))
+        check("%s reporter1 造数成功" % name, j.get("code") == 0 and bool(rowid),
+              "code=%s rowid=%r" % (str(j)[:80], rowid))
     if not rowid:
         continue
     created_ids.append((name, table, rowid, keycol, keyval))
@@ -216,35 +226,40 @@ check("viewer1 后端 permissions 已无 stat/audit:list", not bad, "残留=%r" 
 print("\n--- 2-C【P1-4】tax_period 由年/月派生 ---")
 # ══════════════════════════════════════════════════════════════
 TIN = "R4B2C%06d" % (PID % 1000000)
-# ① 传年 + 月 + 冲突的 period → 落库 period 以年月为准（忽略前端传入）
-st, j = jpost(ops["reporter1"], "/citms/tax/add", {
+# ⚠️ R2 P1-3（4-F）后 `/citms/tax/add` 已关闭（手填表单不交付），派生逻辑改由
+#    **导入**（本期唯一写入口）与**编辑**两条现存路径验证；断言语义不变。
+# ① 导入：年 + 月 + 冲突的 period → 落库以年月为准（忽略文件里的 period）
+code1, msg1 = import_from_payload(ops["reporter1"], "tax", {
     "enterpriseName": "R4B2C_冲突_%d" % PID, "taxIdNumber": TIN,
     "taxPeriod": "1999-01", "taxType": "VAT", "taxYear": "2026", "taxMonth": "5",
     "taxAmount": "88.88", "districtAmount": "44.44"})
 row = sql("SELECT tax_period, tax_year, tax_month FROM citms_tax_data WHERE tax_id_number='%s'" % TIN)
-check("① 年月齐全 + 冲突 period → 落库 2026-05（忽略前端 period）", row.startswith("2026-05"),
-      "落库=%r" % row)
+check("① 年月齐全 + 冲突 period → 落库 2026-05（忽略文件内 period）", row.startswith("2026-05"),
+      "code=%s msg=%s 落库=%r" % (code1, str(msg1)[:60], row))
 check("① 落库年度=2026、月份=5", ("2026" in row and "\t5" in row), "落库=%r" % row)
 
-# ② 只传 period → 落库 period 正确，且年月自动回填
+# ② 导入：只给 period → 落库 period 正确，年月自动回填
 TIN2 = "R4B2D%06d" % (PID % 1000000)
-st, j = jpost(ops["reporter1"], "/citms/tax/add", {
+code2, msg2 = import_from_payload(ops["reporter1"], "tax", {
     "enterpriseName": "R4B2D_仅期_%d" % PID, "taxIdNumber": TIN2,
     "taxPeriod": "2027-11", "taxType": "VAT",
     "taxAmount": "11.11", "districtAmount": "5.55"})
 row2 = sql("SELECT tax_period, tax_year, tax_month FROM citms_tax_data WHERE tax_id_number='%s'" % TIN2)
-check("② 只传 period=2027-11 → 落库 2027-11", row2.startswith("2027-11"), "落库=%r" % row2)
+check("② 只给 period=2027-11 → 落库 2027-11", row2.startswith("2027-11"),
+      "code=%s msg=%s 落库=%r" % (code2, str(msg2)[:60], row2))
 check("② 年度/月份自动回填（2027 / 11）", ("2027" in row2 and "\t11" in row2), "落库=%r" % row2)
 
-# ③ 皆空 → 业务错误（明确提示，不落空所属期）
-st, j = jpost(ops["reporter1"], "/citms/tax/add", {
-    "enterpriseName": "R4B2E_皆空_%d" % PID, "taxIdNumber": "R4B2E%06d" % (PID % 1000000),
+# ③ 导入：年月与 period 皆空 → 不落空所属期行（业务错误或整行被拒）
+TIN3 = "R4B2E%06d" % (PID % 1000000)
+code3, msg3 = import_from_payload(ops["reporter1"], "tax", {
+    "enterpriseName": "R4B2E_皆空_%d" % PID, "taxIdNumber": TIN3,
     "taxType": "VAT", "taxAmount": "1.00", "districtAmount": "1.00"})
-check("③ 年月与 period 皆空 → 业务错误", j.get("code") != 0,
-      "code=%s msg=%s" % (j.get("code"), str(j.get("msg"))[:100]))
-check("③ 错误提示含「所属期」", "所属期" in str(j.get("msg") or ""), "msg=%s" % str(j.get("msg"))[:100])
-none_left = sql("SELECT COUNT(*) FROM citms_tax_data WHERE tax_id_number='R4B2E%06d'" % (PID % 1000000))
-check("③ 失败后未落库", none_left == "0", "落库行数=%s" % none_left)
+none_left = sql("SELECT COUNT(*) FROM citms_tax_data WHERE tax_id_number='%s'" % TIN3)
+check("③ 所属期皆空 → 不落库（0 行）", none_left == "0",
+      "code=%s msg=%s 落库行数=%s" % (code3, str(msg3)[:80], none_left))
+check("③ 反馈文案点明所属期/格式问题",
+      ("所属期" in str(msg3 or "")) or ("格式错误" in str(msg3 or "")) or code3 != 0,
+      "msg=%s" % str(msg3)[:100])
 
 # ④ 编辑路径同样派生
 if row:

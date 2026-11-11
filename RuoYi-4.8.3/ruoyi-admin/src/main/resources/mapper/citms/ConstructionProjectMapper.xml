@@ -191,7 +191,9 @@
             <if test="progressPercent != null">progress_percent = #{progressPercent},</if>
             <if test="isCompleted != null">is_completed = #{isCompleted},</if>
             <if test="projectStatus != null and projectStatus != ''">project_status = #{projectStatus},</if>
-            <if test="prevStatus != null">prev_status = #{prevStatus},</if>
+            <!-- R2 P1-9（4-E）：prev_status 改为无条件更新 —— 离开挂起态时必须能写回 NULL，
+                 否则 <if test="prevStatus != null"> 会把旧值留在库里，下次挂起判断会用到错误的历史状态 -->
+            prev_status = #{prevStatus},
             <if test="reportTime != null">report_time = #{reportTime},</if>
             <if test="auditStatus != null and auditStatus != ''">audit_status = #{auditStatus},</if>
             <if test="isArchived != null">is_archived = #{isArchived},</if>

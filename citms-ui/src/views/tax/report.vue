@@ -35,7 +35,9 @@
         <div class="table-card__head">
           <span class="table-card__title">税务数据列表</span>
           <div class="table-card__tools">
-            <el-button type="primary" @click="handleAdd">新增</el-button>
+            <!-- R2 P1-3（4-F）：裁决 A-03 方案①——本期不交付手填表单，只保留「导入」与「导出」 -->
+            <span style="color:#909399;font-size:12px;margin-right:8px;">本期仅支持「导入」上报，手填表单未开放</span>
+            <el-button type="primary" disabled title="本期不交付手填表单，请使用「导入」">新增</el-button>
             <el-button @click="handleExport">导出</el-button>
             <el-button @click="handleTemplate">下载模板</el-button>
             <el-button @click="triggerImport">导入</el-button>
@@ -63,7 +65,8 @@
         <el-table-column prop="createTime" label="创建时间" width="160" />
         <el-table-column label="操作" width="200" fixed="right" align="center">
           <template #default="{ row }">
-            <el-button link type="primary" @click="handleEdit(row)">编辑</el-button>
+            <!-- R2 P1-3（4-F）：手填入口本期关闭（表单未交付），编辑按钮同步置灰 -->
+            <el-button link type="primary" disabled title="本期不交付手填表单，请使用「导入」">编辑</el-button>
             <!-- R2 P1-7：删除按独立权限位显示（把关结论 D-04：无 OP_DELETE 权限不显示） -->
             <el-button v-if="canDelete" link type="danger" @click="handleDelete(row)">删除</el-button>
             <el-button link type="info" disabled title="功能建设中">上报</el-button>
