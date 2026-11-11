@@ -2230,3 +2230,73 @@ r4_2 36/36｜r4_3 45/45｜p11_1_cas 13/13｜p11_1b 8/8｜p11_2 8/8｜p11_3 10/10
 1. **4-D 补列**（签约时间、公司注册名，实体均有字段）／**4-E 状态机收窄**（`sql/r4_03_*` + PRD 10.1.16 反写）／**4-F 关手填**（前端置灰 + 服务端守卫 + 改造 `e2e_land_test.py`/`e2e_tax_test.py`）——三项待后续会话，各开一条新会话。
 2. **PRD V1.3 回写未做**：D-07（10.1.15 统一万元）、D-05/D-06（2.2.2 首页 6 卡与筛选取值域）、D-08（2.2.7 两指标不交付）四处需在 4-D/4-E/4-F 执行时或单独一次修订中完成（计划 §九「先改 PRD 再改代码」）。
 3. 审核人 ID（`auditorId`）仍显示数字 ID —— 与批次 3 遗留项 2 同，未在本批范围。
+
+---
+
+## 2026-11-11 R2 验收修复 · 批次 4 收口（4-D / 4-E / 4-F + Review + PRD V1.3）
+
+> 分支 `feature/r2-fix`（未合 master）。提交 `0bb38e9`（代码+测试）与本条（文档）。
+> 执行依据 `docs/acceptance_v1/R4_19项问题编码修复实施计划.md` §4-D/4-E/4-F；裁决依据 `R4_裁决纪要.md`。
+
+### 一、改动清单
+
+| 项 | 文件 | 要点 |
+|---|---|---|
+| 4-D | `citms-ui/src/views/invest/report.vue` | 补「公司注册名」「签约时间」两列（实体/DDL 原有）；动态单位按 D-07 不做 |
+| 4-E | `sql/r4_03_transition_narrow.sql`（新增，幂等） | 删 10 条跨级回退规则，每个挂起态留一条 `to_status='PREV'` 哨兵 |
+| 4-E | `StatusTransitionGuard`/`StatusTransitionMapper`(+XML)/`domain/StatusTransition`（新增） | 读表拦截：正向逐级、进入挂起记 `prev_status`、离开挂起只能回 `prev_status`、跨级抛异常 |
+| 4-E | invest/construct/land 三个 `*ServiceImpl.update*` | 接入守卫；`ConstructionProjectMapper.xml` 的 `prev_status` 改无条件更新 |
+| 4-F | `LandTransferController.add` / `TaxDataController.add` | 手填新增直接拒绝（提示改用导入）；编辑保留 |
+| 4-F | `land/report.vue`、`tax/report.vue` | 「新增」「编辑」置灰 + title + 顶部提示「本期仅支持导入」 |
+| 测试 | `e2e_r4_5_transition.py`、`StatusTransitionGuardTest`（新增） | 32 项 e2e + 10 例单测 |
+| 测试 | `e2e_seed.py`（新增）+ 6 个既有用例 | 造数从 `/add` 改走导入（land/tax/r4_2/r4_3/p5fix/p9） |
+| 工具链 | `start-all.sh` | 修 `--rebuild` 后 `target/lib` 为空导致启动崩（详见三·3） |
+
+### 二、关键判断
+
+1. **`citms_status_transition` 此前零引用**：全库 grep 在 `com.ruoyi.citms` 零命中 → 原「暂停可回任意正向态」不是代码 bug，而是**没有代码读这张表**。只按计划改表 = 改数据没人看 → 追加 `StatusTransitionGuard` 才真正生效（**偏离计划「只改配置表」字面，属必要修正**）。
+2. **「回到上一正向状态」用 `prev_status` 落地**：静态行无法表达「因状态而异」的回退目标，故逆向规则只留一条 `to_status='PREV'` 哨兵，实际目标由 `prev_status` 列给出，回退成功后清空。
+3. **4-F 爆炸半径被低估**：计划只写 2 个用例要改，实测 **6 个**（含 r4_2/r4_3/p5fix/p9）都在用 `land/tax/add` 造数 → 建 `e2e_seed.py` 统一改造，未用「跳过用例」蒙混。
+4. **编辑接口保留**：PRD 的「不交付表单」= 不提供手填**新增**；编辑是修正导入数据/审核回流的必要能力，故服务端不拦、前端置灰，并在方法上注释「如需彻底禁写，此处加一行守卫」。
+
+### 三、验收与踩坑
+
+**验收**：`mvn test` **53/53**；§5.3 全量 **23 个 e2e 全绿**（r4_5 32/32、r4_2 38/38、r4_3 44/44、p9 87/87、p5fix 23/23…）；UI 走查 `ui_walk_r4_5.js` **10/10**；`vite build` ✓；`start-all.sh --rebuild` 实测 6s 就绪。
+
+**踩坑（三条，都可复用）**：
+1. 🔴 **`mvn clean` 会删掉 `target/lib`，而启动脚本靠它拼 classpath**，pom 里没有任何插件重建它 → `--rebuild` 后必报 `NoClassDefFoundError: SpringApplication` 并假死 90s（表象极像代码坏了）。已修：从 fat jar 解 `BOOT-INF/lib` + 启动前 fail-fast 预检。
+2. 🔴 解 jar 时**必须排除** `ruoyi-common/framework/system/quartz` 的模块 jar（这些模块的 `target/classes` 已在 classpath 上）→ 否则 MyBatis 重复扫描同一份 Mapper XML，报 `Result Maps collection already contains key …SysConfigResult`。
+3. 越权用例下载导入模板时**必须复用有权限会话的模板字节**：无权会话拿到的是 403 页面而非 xlsx，openpyxl 抛 `BadZipFile`，会把「权限校验」误测成「文件格式异常」。
+
+### 四、Review 结论（详见 `docs/acceptance_v1/R5_批次4_Review结论.md`）
+
+结论 **Pass（可交付）**。6 条发现：
+- **F-1（P2，待业务确认）** 新增/导入可直接指定任意状态（实测 `add` 带 `COMPLETED` → 落库 `COMPLETED`），守卫只挂 update。裁决 C-01 未规定初始态，故本批不改。
+- **F-2（P2，UX）** 前端状态下拉未按矩阵收窄，非法值由服务端拒绝并给出可用去向；建议下期加 `GET /citms/status/transitions`。
+- **F-3** LAND 的 `payment_status` 不在矩阵内（与 PRD 现状一致）。
+- **F-4** 土地/税务「编辑」接口保留（已声明边界）。
+- **F-5** 守卫每次 update 多一次配置表查询（无缓存，回归无退化）。
+- **F-7（已修）** 上述工具链缺陷。
+
+### 五、PRD 同步：V1.3 已出（`docs/CITMS_PRD_V1.3.md`）
+
+在 V1.2 基础上原地派生 V1.3，把「原设计口径」与「本期实际交付口径」逐条对齐：
+
+| 位置 | 变更 |
+|---|---|
+| 头部 + 10.4 | 版本 V1.3、日期 2026-11-11；10.4 增 V1.3 变更行（六条裁决逐项列明） |
+| 1.5 | 标题改「V1.3 实施口径对齐」；新增「本期口径收敛」四条（金额统一万元 / 首页 4 卡 / 统计 5 指标 / 不允许跨级回退）；A-03 补「实现层面已关闭手填入口」 |
+| 2.2.2 | 6 卡表后加「V1.3 实施口径说明（D-05/D-06）」：本期交付 4 张业态卡、企业类型沿用四值，差异不属缺陷 |
+| 2.2.7 | KPI 表后加「V1.3 实施口径说明（D-08）」：今日登录用户 / 缴纳占比 / 8 列纳税详情表本期不交付 |
+| 3.4 | 「状态流转」行补 10.1.16 引用；表后新增**状态流转完整规则**（四行业务 × 正向/挂起/回退 + 四条约束） |
+| 7.5.1 | 状态说明表后加 C-01 注：「恢复状态」＝只能回到进入挂起前的状态 |
+| 10.1.15 | **重写为「本期统一万元」**（千分位 + 2 位小数），并写明动态单位另行排期 |
+| 10.1.16 | 由摘要**反写为完整矩阵**：招商/建设/土地/审核态四张表 + 「跨级一律禁止」 |
+| 10.3 | 重构为三类：「本期不交付（已裁决）」7 项 /「细节待细化」3 项 /「口径已调整」2 项 |
+
+### 六、遗留
+
+1. **F-1 初始态限制**（需业务确认后再动，见 R5 发现）。
+2. **F-2 状态下拉按矩阵置灰**（需新增一个只读端点）。
+3. **「项目土地出让情况」列**：库表无承载列，需新增 DDL + A-03 字段清单定稿。
+4. **P1-1 首页 6 卡、P1-2 统计 2 指标**：按 D-05/D-06/D-08 裁决本期不编码，PRD V1.3 已标注差异。

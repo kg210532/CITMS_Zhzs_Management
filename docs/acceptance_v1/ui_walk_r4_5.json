@@ -1,0 +1,108 @@
+{
+  "afterLoginUrl": "http://127.0.0.1:5173/citms/home",
+  "investHeaders": [
+    "#",
+    "项目编号",
+    "项目名称",
+    "公司注册名",
+    "行业类别",
+    "投资金额(万元)",
+    "所在街道",
+    "区域",
+    "项目状态",
+    "审核状态",
+    "财务负责人",
+    "签约时间",
+    "创建时间",
+    "操作"
+  ],
+  "hasCompanyNameCol": true,
+  "hasSignTimeCol": true,
+  "investColCount": 14,
+  "land": {
+    "toolbar": [
+      {
+        "text": "新增",
+        "disabled": true,
+        "title": "本期不交付手填表单，请使用「导入」"
+      },
+      {
+        "text": "导出",
+        "disabled": false,
+        "title": ""
+      },
+      {
+        "text": "下载模板",
+        "disabled": false,
+        "title": ""
+      },
+      {
+        "text": "导入",
+        "disabled": false,
+        "title": ""
+      }
+    ],
+    "hint": [
+      "本期仅支持「导入」上报，手填表单未开放",
+      "新增",
+      "导出",
+      "下载模板",
+      "导入"
+    ],
+    "rowEdit": {
+      "text": "编辑",
+      "disabled": true,
+      "title": "本期不交付手填表单，请使用「导入」"
+    }
+  },
+  "tax": {
+    "toolbar": [
+      {
+        "text": "新增",
+        "disabled": true,
+        "title": "本期不交付手填表单，请使用「导入」"
+      },
+      {
+        "text": "导出",
+        "disabled": false,
+        "title": ""
+      },
+      {
+        "text": "下载模板",
+        "disabled": false,
+        "title": ""
+      },
+      {
+        "text": "导入",
+        "disabled": false,
+        "title": ""
+      }
+    ],
+    "hint": [
+      "本期仅支持「导入」上报，手填表单未开放",
+      "新增",
+      "导出",
+      "下载模板",
+      "导入"
+    ],
+    "rowEdit": {
+      "text": "编辑",
+      "disabled": true,
+      "title": "本期不交付手填表单，请使用「导入」"
+    }
+  },
+  "verdict": {
+    "4-D 公司注册名列": true,
+    "4-D 签约时间列": true,
+    "4-F 土地新增置灰": true,
+    "4-F 土地导入可用": true,
+    "4-F 土地编辑置灰": true,
+    "4-F 土地提示文案": true,
+    "4-F 税务新增置灰": true,
+    "4-F 税务导入可用": true,
+    "4-F 税务编辑置灰": true,
+    "4-F 税务提示文案": true
+  },
+  "passCount": 10,
+  "allPass": true
+}
